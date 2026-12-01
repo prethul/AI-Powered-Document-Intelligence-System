@@ -345,8 +345,8 @@ export function parseInvoiceDeterministically(
   let invoiceDate: string | null = null;
   const dateMatch =
     fullText.match(
-      /(?:invoice\s*date|date\s*issued|issue\s*date|invoice_date|date)\s*[:=-]?\s*(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}|[A-Za-z]{3,9}\s+\d{1,2},\s*\d{4})/i
-    ) || fullText.match(/\b(202[3-6]-\d{2}-\d{2})\b/);
+      /(?:invoice\s*date|date\s*issued|issue\s*date|invoice_date)\s*[:=-]?\s*(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}|[A-Za-z]{3,9}\s+\d{1,2},\s*\d{4})/i
+    );
   if (dateMatch && dateMatch[1]) {
     invoiceDate = dateMatch[1].trim();
     evidence.invoice_date = dateMatch[0].trim();
@@ -390,26 +390,15 @@ export function parseInvoiceDeterministically(
 
   // 6. Currency (Never assumed!)
   let currency: string | null = null;
-  const currMatch =
-    fullText.match(
-      /(?:currency)\s*[:=-]?\s*\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|INR|SGD)\b/i
-    ) || fullText.match(/\b(USD|EUR|GBP|CAD|AUD|CHF|SGD)\b/);
+  const currMatch = fullText.match(
+    /(?:currency)\s*[:=-]?\s*\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|INR|SGD)\b/i
+  );
   if (currMatch && currMatch[1]) {
     currency = currMatch[1].toUpperCase();
     evidence.currency = currMatch[0].trim();
     fieldConfidence.currency = 0.98;
-  } else if (fullText.includes("$")) {
-    currency = "USD";
-    evidence.currency = "$ symbol in monetary totals";
-    fieldConfidence.currency = 0.85;
-  } else if (fullText.includes("€")) {
-    currency = "EUR";
-    evidence.currency = "€ symbol in monetary totals";
-    fieldConfidence.currency = 0.88;
-  } else if (fullText.includes("£")) {
-    currency = "GBP";
-    evidence.currency = "£ symbol in monetary totals";
-    fieldConfidence.currency = 0.88;
+  } else if (/[$€£]/.test(fullText)) {
+    fieldConfidence.currency = 0.6;
   }
 
   // 7. Subtotal, Tax, Discount, Shipping, Total
@@ -460,12 +449,10 @@ export function parseInvoiceDeterministically(
       /(?:amount|line_total|line\s*total)\s*:\s*[$€£]?\s*(-?\d[\d,]*\.?\d*)/i
     );
 
-    if (descMatch && (qtyMatch || amtMatch)) {
-      const q = new ExactDecimal(qtyMatch ? qtyMatch[1] : "1").toFixed(2);
-      const u = new ExactDecimal(
-        unitMatch ? unitMatch[1] : amtMatch ? amtMatch[1] : "0"
-      ).toFixed(2);
-      const a = new ExactDecimal(amtMatch ? amtMatch[1] : "0").toFixed(2);
+    if (descMatch && qtyMatch && unitMatch && amtMatch) {
+      const q = new ExactDecimal(qtyMatch[1]).toFixed(2);
+      const u = new ExactDecimal(unitMatch[1]).toFixed(2);
+      const a = new ExactDecimal(amtMatch[1]).toFixed(2);
       lineItems.push({
         lineNumber: lineItems.length + 1,
         description: descMatch[1].trim(),
@@ -504,6 +491,7 @@ export function parseInvoiceDeterministically(
     tax,
     total,
     currency,
+    line_items: lineItems.length > 0 ? lineItems : null,
   };
 
   const missingFields = Object.entries(requiredCheck)
@@ -517,6 +505,9 @@ export function parseInvoiceDeterministically(
   const uncertainFields = Object.entries(fieldConfidence)
     .filter(([, conf]) => conf > 0 && conf < 0.85)
     .map(([k]) => k);
+  if (lineItems.length === 0) {
+    uncertainFields.push("line_items");
+  }
 
   const overallConf = Number(
     Math.min(0.99, Math.max(0.5, avgPageConf * (1 - missingFields.length * 0.06))).toFixed(2)
@@ -544,14 +535,20 @@ export function parseInvoiceDeterministically(
       customer_name: customerName,
       subtotal,
       tax,
-      discount: discount || "0.00",
-      shipping: shipping || "0.00",
+      discount,
+      shipping,
       total,
       currency,
       source_page_number: 1,
       source_text_evidence: evidence,
       missing_fields: missingFields,
       uncertain_fields: uncertainFields,
+      line_items: lineItems.map((item) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unit_price: item.unitPrice,
+        amount: item.amount,
+      })),
       extraction_model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
       extraction_mode: "deterministic_parser",
     },
@@ -584,8 +581,55 @@ const GEMINI_INVOICE_SCHEMA = {
           quantity: { type: "STRING" },
           unit_price: { type: "STRING" },
           amount: { type: "STRING" },
+          source_text_evidence: { type: "STRING" },
         },
-        required: ["description", "quantity", "unit_price", "amount"],
+        required: [
+          "description",
+          "quantity",
+          "unit_price",
+          "amount",
+          "source_text_evidence",
+        ],
+      },
+    },
+    source_text_evidence: {
+      type: "OBJECT",
+      properties: {
+        invoice_number: { type: "STRING", nullable: true },
+        invoice_date: { type: "STRING", nullable: true },
+        supplier_name: { type: "STRING", nullable: true },
+        customer_name: { type: "STRING", nullable: true },
+        subtotal: { type: "STRING", nullable: true },
+        tax: { type: "STRING", nullable: true },
+        total: { type: "STRING", nullable: true },
+        currency: { type: "STRING", nullable: true },
+      },
+      required: [
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "customer_name",
+        "subtotal",
+        "tax",
+        "total",
+        "currency",
+      ],
+    },
+    uncertain_fields: {
+      type: "ARRAY",
+      items: {
+        type: "STRING",
+        enum: [
+          "invoice_number",
+          "invoice_date",
+          "supplier_name",
+          "customer_name",
+          "subtotal",
+          "tax",
+          "total",
+          "currency",
+          "line_items",
+        ],
       },
     },
   },
@@ -600,8 +644,59 @@ const GEMINI_INVOICE_SCHEMA = {
     "currency",
     "source_page_number",
     "line_items",
+    "source_text_evidence",
+    "uncertain_fields",
   ],
 } as const;
+
+type InvoiceEvidenceField =
+  | "invoice_number"
+  | "invoice_date"
+  | "supplier_name"
+  | "customer_name"
+  | "subtotal"
+  | "tax"
+  | "total"
+  | "currency";
+
+function normalizeEvidenceText(value: string): string {
+  return value.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function evidenceQuoteExists(quote: unknown, sourceText: string): quote is string {
+  return (
+    typeof quote === "string" &&
+    quote.trim().length > 0 &&
+    normalizeEvidenceText(sourceText).includes(normalizeEvidenceText(quote))
+  );
+}
+
+function amountAppearsInEvidence(value: string, evidence: string): boolean {
+  try {
+    const target = new ExactDecimal(value).toFixed(2);
+    const candidates = evidence.match(/-?\d[\d,]*(?:\.\d+)?/g) || [];
+    return candidates.some(
+      (candidate) => new ExactDecimal(candidate).toFixed(2) === target
+    );
+  } catch {
+    return false;
+  }
+}
+
+function evidenceSupportsFieldValue(
+  field: InvoiceEvidenceField,
+  value: string,
+  quote: unknown,
+  sourceText: string
+): quote is string {
+  if (!evidenceQuoteExists(quote, sourceText)) {
+    return false;
+  }
+  if (field === "subtotal" || field === "tax" || field === "total") {
+    return amountAppearsInEvidence(value, quote);
+  }
+  return normalizeEvidenceText(quote).includes(normalizeEvidenceText(value));
+}
 
 function getGeminiApiKey(): string {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
@@ -626,6 +721,7 @@ export async function extractInvoiceFromPages(
     .slice(0, 15)
     .map((p) => `--- PAGE ${p.pageNumber} ---\n${p.extractedText.slice(0, 3000)}`)
     .join("\n\n");
+  const fullDocumentText = pages.map((page) => page.extractedText).join("\n");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -644,7 +740,7 @@ export async function extractInvoiceFromPages(
           systemInstruction: {
             parts: [
               {
-                text: "You are an enterprise financial audit extraction engine. Extract invoice fields only from the provided document pages. Never invent missing information; use null when unavailable. Never assume currency or guess dates. Return exact numeric strings from the source.",
+                text: "Extract only information explicitly present in the invoice pages. Never infer or invent a value. Return null for missing or ambiguous header fields, and list them in uncertain_fields when evidence is ambiguous. For every non-null header value, provide source_text_evidence as an exact, short quote from the document that contains that value. Every line item must include an exact quote containing its description, quantity, unit price, and amount; omit incomplete line items. Preserve invoice dates as written. A currency symbol alone does not establish a currency code. Return monetary values as strings.",
               },
             ],
           },
@@ -685,49 +781,214 @@ export async function extractInvoiceFromPages(
   }
 
   const parsed = JSON.parse(content) as {
-    invoice_number: string | null;
-    invoice_date: string | null;
-    supplier_name: string | null;
-    customer_name: string | null;
-    subtotal: string | null;
-    tax: string | null;
-    total: string | null;
-    currency: string | null;
-    source_page_number: number;
+    invoice_number?: string | null;
+    invoice_date?: string | null;
+    supplier_name?: string | null;
+    customer_name?: string | null;
+    subtotal?: string | null;
+    tax?: string | null;
+    total?: string | null;
+    currency?: string | null;
+    source_page_number?: number;
     line_items: Array<{
       description: string;
       quantity: string;
       unit_price: string;
       amount: string;
+      source_text_evidence?: string;
     }>;
+    source_text_evidence?: Partial<Record<InvoiceEvidenceField, string | null>>;
+    uncertain_fields?: string[];
   };
+
+  const fieldConfidence = { ...deterministicResult.confidenceData.fields };
+  const sourceTextEvidence: Record<string, string> = {};
+  const rejectedFields: string[] = [];
+  const fieldValues = {} as Record<InvoiceEvidenceField, string | null>;
+  const deterministicValues: Record<InvoiceEvidenceField, string | null> = {
+    invoice_number: deterministicResult.invoiceNumber,
+    invoice_date: deterministicResult.invoiceDate,
+    supplier_name: deterministicResult.supplierName,
+    customer_name: deterministicResult.customerName,
+    subtotal: deterministicResult.subtotal,
+    tax: deterministicResult.tax,
+    total: deterministicResult.total,
+    currency: deterministicResult.currency,
+  };
+
+  const evidenceFields: InvoiceEvidenceField[] = [
+    "invoice_number",
+    "invoice_date",
+    "supplier_name",
+    "customer_name",
+    "subtotal",
+    "tax",
+    "total",
+    "currency",
+  ];
+
+  for (const field of evidenceFields) {
+    const candidate = parsed[field];
+    const candidateEvidence = parsed.source_text_evidence?.[field];
+    if (
+      typeof candidate === "string" &&
+      candidate.trim() &&
+      evidenceSupportsFieldValue(
+        field,
+        candidate.trim(),
+        candidateEvidence,
+        chunkedText
+      )
+    ) {
+      fieldValues[field] =
+        field === "currency" ? candidate.trim().toUpperCase() : candidate.trim();
+      sourceTextEvidence[field] = candidateEvidence;
+      fieldConfidence[field] = 0.96;
+      continue;
+    }
+
+    if (typeof candidate === "string" && candidate.trim()) {
+      rejectedFields.push(field);
+    }
+
+    const fallbackValue = deterministicValues[field];
+    const fallbackEvidence =
+      deterministicResult.extractedJson.source_text_evidence[field];
+    if (
+      fallbackValue &&
+      evidenceSupportsFieldValue(
+        field,
+        fallbackValue,
+        fallbackEvidence,
+        fullDocumentText
+      )
+    ) {
+      fieldValues[field] = fallbackValue;
+      sourceTextEvidence[field] = fallbackEvidence;
+    } else {
+      fieldValues[field] = null;
+      fieldConfidence[field] = rejectedFields.includes(field) ? 0.25 : 0;
+      if (
+        field === "currency" &&
+        deterministicResult.extractedJson.uncertain_fields.includes(field)
+      ) {
+        rejectedFields.push(field);
+      }
+    }
+  }
+
+  const modelLineItems = Array.isArray(parsed.line_items) ? parsed.line_items : [];
+  const verifiedModelLineItems = modelLineItems.filter((item) => {
+    const quote = item?.source_text_evidence;
+    return (
+      typeof item?.description === "string" &&
+      item.description.trim().length > 0 &&
+      evidenceQuoteExists(quote, chunkedText) &&
+      normalizeEvidenceText(quote).includes(
+        normalizeEvidenceText(item.description)
+      ) &&
+      [item.quantity, item.unit_price, item.amount].every(
+        (value) =>
+          typeof value === "string" && amountAppearsInEvidence(value, quote)
+      )
+    );
+  });
+  const lineItems =
+    verifiedModelLineItems.length > 0
+      ? verifiedModelLineItems.map((item, index) => ({
+          lineNumber: index + 1,
+          description: item.description.trim(),
+          quantity: new ExactDecimal(item.quantity).toFixed(2),
+          unitPrice: new ExactDecimal(item.unit_price).toFixed(2),
+          amount: new ExactDecimal(item.amount).toFixed(2),
+          sourcePage:
+            Number.isInteger(parsed.source_page_number) &&
+            parsed.source_page_number! > 0
+              ? parsed.source_page_number!
+              : 1,
+          confidence: 0.96,
+        }))
+      : deterministicResult.lineItems;
+
+  const missingFields = [
+    ...evidenceFields.filter((field) => !fieldValues[field]),
+    ...(lineItems.length === 0 ? ["line_items"] : []),
+  ];
+  const uncertainFields = Array.from(
+    new Set([
+      ...deterministicResult.extractedJson.uncertain_fields,
+      ...(Array.isArray(parsed.uncertain_fields)
+        ? parsed.uncertain_fields.filter((field) =>
+            [
+              ...evidenceFields,
+              "line_items",
+            ].includes(field as InvoiceEvidenceField | "line_items")
+          )
+        : []),
+      ...rejectedFields,
+      ...(modelLineItems.length > verifiedModelLineItems.length
+        ? ["line_items"]
+        : []),
+      ...(lineItems.length === 0 ? ["line_items"] : []),
+    ])
+  );
+  const allPageConfidence =
+    pages.reduce((sum, page) => sum + page.confidenceScore, 0) /
+    Math.max(1, pages.length);
+  const overallConfidence = Number(
+    Math.min(
+      0.99,
+      Math.max(0.5, allPageConfidence * (1 - missingFields.length * 0.06))
+    ).toFixed(2)
+  );
+
   return {
     ...deterministicResult,
-    invoiceNumber: parsed.invoice_number ?? deterministicResult.invoiceNumber,
-    invoiceDate: parsed.invoice_date ?? deterministicResult.invoiceDate,
-    supplierName: parsed.supplier_name ?? deterministicResult.supplierName,
-    customerName: parsed.customer_name ?? deterministicResult.customerName,
-    subtotal: parsed.subtotal ?? deterministicResult.subtotal,
-    tax: parsed.tax ?? deterministicResult.tax,
-    total: parsed.total ?? deterministicResult.total,
-    currency: parsed.currency ?? deterministicResult.currency,
-    sourcePageNumber: parsed.source_page_number || 1,
-    lineItems:
-      Array.isArray(parsed.line_items) && parsed.line_items.length > 0
-        ? parsed.line_items.map((li, idx) => ({
-            lineNumber: idx + 1,
-            description: li.description,
-            quantity: new ExactDecimal(li.quantity).toFixed(2),
-            unitPrice: new ExactDecimal(li.unit_price).toFixed(2),
-            amount: new ExactDecimal(li.amount).toFixed(2),
-            sourcePage: parsed.source_page_number || 1,
-            confidence: 0.96,
-          }))
-        : deterministicResult.lineItems,
+    invoiceNumber: fieldValues.invoice_number,
+    invoiceDate: fieldValues.invoice_date,
+    supplierName: fieldValues.supplier_name,
+    customerName: fieldValues.customer_name,
+    subtotal: fieldValues.subtotal,
+    tax: fieldValues.tax,
+    total: fieldValues.total,
+    currency: fieldValues.currency,
+    sourcePageNumber:
+      Number.isInteger(parsed.source_page_number) &&
+      parsed.source_page_number! > 0
+        ? parsed.source_page_number!
+        : deterministicResult.sourcePageNumber,
+    lineItems,
     extractedJson: {
       ...deterministicResult.extractedJson,
+      invoice_number: fieldValues.invoice_number,
+      invoice_date: fieldValues.invoice_date,
+      supplier_name: fieldValues.supplier_name,
+      customer_name: fieldValues.customer_name,
+      subtotal: fieldValues.subtotal,
+      tax: fieldValues.tax,
+      total: fieldValues.total,
+      currency: fieldValues.currency,
+      source_page_number:
+        Number.isInteger(parsed.source_page_number) &&
+        parsed.source_page_number! > 0
+          ? parsed.source_page_number!
+          : deterministicResult.sourcePageNumber,
+      source_text_evidence: sourceTextEvidence,
+      missing_fields: missingFields,
+      uncertain_fields: uncertainFields,
+      line_items: lineItems.map((item) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unit_price: item.unitPrice,
+        amount: item.amount,
+      })),
       extraction_model: model,
       extraction_mode: "gemini_structured",
+    },
+    confidenceData: {
+      overall: overallConfidence,
+      fields: { ...fieldConfidence, line_items: lineItems.length > 0 ? 0.96 : 0 },
+      low_confidence_threshold: 0.82,
     },
   };
 }

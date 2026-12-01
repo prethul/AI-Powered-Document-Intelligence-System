@@ -99,7 +99,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
 
   // User / Auth State
   const [currentUser, setCurrentUser] = useState({
-    name: "Elena Rostova, CPA",
+    name: "Dipto Howlader Prethul",
     email: "elena.rostova@finsight.ai",
     role: "admin",
     organization: "FinSight Enterprise Audit Corp",
@@ -420,8 +420,8 @@ export default function EnterpriseDocumentIntelligenceApp() {
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-bold tracking-tight text-slate-900 dark:text-white leading-none">
-                FinSight AI
+              <div className="max-w-[165px] break-words text-[11px] font-bold tracking-tight leading-tight text-slate-900 dark:text-white">
+                AI-Powered-Document-Intelligence-System
               </div>
               <div className="text-[10px] font-mono uppercase tracking-widest text-indigo-600 dark:text-indigo-400 mt-0.5">
                 Doc Intelligence
@@ -654,7 +654,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                   <button
                     onClick={() => {
                       setCurrentUser({
-                        name: "Elena Rostova, CPA",
+                        name: "Dipto Howlader Prethul",
                         email: "elena.rostova@finsight.ai",
                         role: "admin",
                         organization: "FinSight Enterprise Audit Corp",
@@ -664,7 +664,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                     className="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
                   >
                     <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                    Switch to Elena Rostova (Admin)
+                    Switch to Dipto Howlader Prethul (Admin)
                   </button>
                   <button
                     onClick={() => {

@@ -24,8 +24,8 @@ class ExtractedInvoiceSchema:
     customer_name: Optional[str] = None
     subtotal: Optional[str] = None
     tax: Optional[str] = None
-    discount: Optional[str] = "0.00"
-    shipping: Optional[str] = "0.00"
+    discount: Optional[str] = None
+    shipping: Optional[str] = None
     total: Optional[str] = None
     currency: Optional[str] = None
     line_items: List[LineItemSchema] = field(default_factory=list)
@@ -61,8 +61,58 @@ GEMINI_INVOICE_RESPONSE_SCHEMA: Dict[str, Any] = {
                     "quantity": {"type": "STRING"},
                     "unit_price": {"type": "STRING"},
                     "amount": {"type": "STRING"},
+                    "source_text_evidence": {"type": "STRING"},
                 },
-                "required": ["description", "quantity", "unit_price", "amount"],
+                "required": [
+                    "description",
+                    "quantity",
+                    "unit_price",
+                    "amount",
+                    "source_text_evidence",
+                ],
+            },
+        },
+        "source_text_evidence": {
+            "type": "OBJECT",
+            "properties": {
+                field: {"type": "STRING", "nullable": True}
+                for field in [
+                    "invoice_number",
+                    "invoice_date",
+                    "supplier_name",
+                    "customer_name",
+                    "subtotal",
+                    "tax",
+                    "total",
+                    "currency",
+                ]
+            },
+            "required": [
+                "invoice_number",
+                "invoice_date",
+                "supplier_name",
+                "customer_name",
+                "subtotal",
+                "tax",
+                "total",
+                "currency",
+            ],
+        },
+        "uncertain_fields": {
+            "type": "ARRAY",
+            "items": {
+                "type": "STRING",
+                "enum": [
+                    "invoice_number",
+                    "invoice_date",
+                    "supplier_name",
+                    "customer_name",
+                    "subtotal",
+                    "tax",
+                    "total",
+                    "currency",
+                    "line_items",
+                ],
             },
         },
     },
@@ -77,5 +127,7 @@ GEMINI_INVOICE_RESPONSE_SCHEMA: Dict[str, Any] = {
         "currency",
         "source_page_number",
         "line_items",
+        "source_text_evidence",
+        "uncertain_fields",
     ],
 }

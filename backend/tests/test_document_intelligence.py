@@ -107,7 +107,10 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         pages = [
             {
                 "page_number": 1,
-                "extracted_text": "Invoice Number: INV-2026-555\nSubtotal: 100.00\nTax: 10.00\nTotal: 110.00",
+                "extracted_text": (
+                    "Invoice Number: INV-2026-555\nSubtotal: 100.00\n"
+                    "Tax: 10.00\nTotal: $110.00"
+                ),
             }
         ]
         extracted = svc.extract_structured_invoice(pages)
@@ -117,6 +120,8 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertIsNone(extracted.currency)
         self.assertIn("invoice_date", extracted.missing_fields)
         self.assertIn("currency", extracted.missing_fields)
+        self.assertIn("currency", extracted.uncertain_fields)
+        self.assertIn("line_items", extracted.missing_fields)
 
     @patch("backend.app.services.gemini_service.urlopen")
     def test_gemini_structured_extraction_uses_api_response(self, mock_urlopen):
@@ -143,8 +148,23 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
                                                 "quantity": "1",
                                                 "unit_price": "100.00",
                                                 "amount": "100.00",
+                                                "source_text_evidence": (
+                                                    "Description: Service | Quantity: 1 | "
+                                                    "Unit Price: 100.00 | Amount: 100.00"
+                                                ),
                                             }
                                         ],
+                                        "source_text_evidence": {
+                                            "invoice_number": "Invoice Number: INV-2026-555",
+                                            "invoice_date": "Invoice Date: 2026-02-14",
+                                            "supplier_name": "Supplier: Apex Cloud",
+                                            "customer_name": "Customer: Northwind",
+                                            "subtotal": "Subtotal: 100.00",
+                                            "tax": "Tax: 10.00",
+                                            "total": "Total: 110.00",
+                                            "currency": "Currency: USD",
+                                        },
+                                        "uncertain_fields": [],
                                     }
                                 )
                             }
@@ -157,7 +177,21 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
 
         service = GeminiExtractionService(api_key="test-key")
         result = service.extract_structured_invoice(
-            [{"page_number": 1, "extracted_text": "Invoice Number: INV-2026-555"}]
+            [
+                {
+                    "page_number": 1,
+                    "extracted_text": (
+                        "Invoice Number: INV-2026-555\n"
+                        "Invoice Date: 2026-02-14\n"
+                        "Supplier: Apex Cloud\n"
+                        "Customer: Northwind\n"
+                        "Subtotal: 100.00\nTax: 10.00\nTotal: 110.00\n"
+                        "Currency: USD\n"
+                        "Description: Service | Quantity: 1 | "
+                        "Unit Price: 100.00 | Amount: 100.00"
+                    ),
+                }
+            ]
         )
 
         self.assertEqual(result.invoice_number, "INV-2026-555")
@@ -167,6 +201,58 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertIn("models/gemini-3.5-flash-lite:generateContent", request.full_url)
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
         self.assertEqual(json.loads(request.data)["generationConfig"]["responseMimeType"], "application/json")
+
+    @patch("backend.app.services.gemini_service.urlopen")
+    def test_gemini_rejects_values_without_source_evidence(self, mock_urlopen):
+        response_body = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "invoice_number": "INV-2026-555",
+                                        "invoice_date": "2026-02-14",
+                                        "supplier_name": "Invented Supplier",
+                                        "customer_name": None,
+                                        "subtotal": None,
+                                        "tax": None,
+                                        "total": None,
+                                        "currency": None,
+                                        "source_page_number": 1,
+                                        "line_items": [],
+                                        "source_text_evidence": {
+                                            "invoice_number": "Invoice Number: INV-2026-555",
+                                            "invoice_date": "Invoice Date: 2026-02-14",
+                                            "supplier_name": "Supplier: Invented Supplier",
+                                        },
+                                        "uncertain_fields": [],
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        mock_urlopen.return_value = BytesIO(json.dumps(response_body).encode("utf-8"))
+
+        service = GeminiExtractionService(api_key="test-key")
+        result = service.extract_structured_invoice(
+            [
+                {
+                    "page_number": 1,
+                    "extracted_text": "Invoice Number: INV-2026-555",
+                }
+            ]
+        )
+
+        self.assertEqual(result.invoice_number, "INV-2026-555")
+        self.assertIsNone(result.invoice_date)
+        self.assertIsNone(result.supplier_name)
+        self.assertIn("invoice_date", result.missing_fields)
+        self.assertIn("supplier_name", result.missing_fields)
 
     def test_07_decimal_financial_validation_and_discounts(self):
         valid_invoice = {

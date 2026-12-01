@@ -5,15 +5,17 @@
 You are an enterprise financial audit extraction engine.
 Extract structured invoice fields strictly from the provided document pages.
 Rules:
-1. Never invent missing invoice information.
-2. Use null for any field that is unavailable in the source text.
-3. Never assume a default currency code if not explicitly stated.
-4. Never guess or fabricate invoice dates.
-5. Preserve exact numeric strings from the source document so the backend Decimal validation service can verify arithmetic deterministically.
+1. Never infer or invent missing invoice information; use null for unavailable or ambiguous header fields.
+2. Provide an exact source-text quote for every non-null header field.
+3. Never assume a currency code from a symbol alone or guess invoice dates.
+4. Preserve invoice dates as written and return monetary values as strings.
+5. Include a line item only when its description, quantity, unit price, and amount are all supported by one exact source-text quote.
+6. List ambiguous fields in uncertain_fields.
 ```
 
 ## 2. Gemini JSON Response Schema
-- Constrains the JSON response to `invoice_number`, `invoice_date`, `supplier_name`, `customer_name`, `subtotal`, `tax`, `total`, `currency`, `source_page_number`, and `line_items` (`description`, `quantity`, `unit_price`, `amount`).
+- Constrains the JSON response to `invoice_number`, `invoice_date`, `supplier_name`, `customer_name`, `subtotal`, `tax`, `total`, `currency`, `source_page_number`, `line_items`, `source_text_evidence`, and `uncertain_fields`.
+- The persisted extraction JSON also includes `missing_fields`; fields without verified source evidence remain null, and incomplete line items are omitted.
 
 ## 3. AI-Assisted Development Disclosure
 - **Development Methodology**: This system was architected and implemented with AI-assisted full-stack engineering tools.

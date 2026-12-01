@@ -300,7 +300,7 @@ export async function seedEnterpriseDataset() {
       .values([
         {
           email: "elena.rostova@finsight.ai",
-          fullName: "Elena Rostova, CPA",
+          fullName: "Dipto Howlader Prethul",
           role: "admin",
           organization: "FinSight Enterprise Audit Corp",
           supabaseUid: "usr_supa_99201a",

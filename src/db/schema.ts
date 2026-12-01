@@ -92,6 +92,12 @@ export interface ExtractedInvoiceJson {
   source_text_evidence: Record<string, string>;
   missing_fields: string[];
   uncertain_fields: string[];
+  line_items: Array<{
+    description: string;
+    quantity: string;
+    unit_price: string;
+    amount: string;
+  }>;
   extraction_model: string;
   extraction_mode: "gemini_structured" | "deterministic_parser";
 }

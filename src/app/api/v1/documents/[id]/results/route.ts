@@ -47,6 +47,7 @@ export async function GET(
     processing_status: doc.processingStatus,
     validation_status: doc.validationStatus,
     invoice: invoice || null,
+    extracted_json: invoice?.extractedJson || null,
     line_items: lineItems,
     validation_issues: issues,
   });

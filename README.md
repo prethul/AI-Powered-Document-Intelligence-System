@@ -1,4 +1,4 @@
-# FinSight AI — Enterprise AI-Powered Document Intelligence System
+# AI-Powered-Document-Intelligence-System
 
 An enterprise SaaS platform that automates business document processing, OCR extraction, Gemini structured invoice parsing and embeddings, deterministic Decimal financial validation, duplicate detection, PDF-to-Excel cross-document verification, and hybrid full-text + vector semantic search.
 
