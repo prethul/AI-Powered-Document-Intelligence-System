@@ -34,8 +34,8 @@ flowchart TB
     end
 
     subgraph Intelligence["AI Extraction & Deterministic Validation"]
-        OpenAISvc["OpenAI Structured Outputs (Strict JSON Schema)"]
-        EmbedSvc["OpenAI Embeddings (text-embedding-3-small)"]
+        GeminiSvc["Gemini Structured JSON Extraction"]
+        EmbedSvc["Gemini Embeddings (gemini-embedding-001)"]
         DecEngine["ExactDecimal Financial Validation Engine"]
         CrossEngine["Cross-Document Reconciliation Engine"]
     end
@@ -52,9 +52,9 @@ flowchart TB
     Celery --> PDFProc & ImgProc & XlsProc & CsvProc
     PDFProc --> DocAI
     ImgProc --> DocAI
-    PDFProc & ImgProc & XlsProc & CsvProc --> OpenAISvc
-    OpenAISvc --> DecEngine
-    OpenAISvc --> EmbedSvc
+    PDFProc & ImgProc & XlsProc & CsvProc --> GeminiSvc
+    GeminiSvc --> DecEngine
+    GeminiSvc --> EmbedSvc
     EP_CV --> CrossEngine
     DecEngine & EmbedSvc & CrossEngine --> PG
 ```
@@ -69,6 +69,6 @@ flowchart TB
    - **Scanned PDFs & Images**: Sent to Google Cloud Document AI (`google_document_ai`) when configured, with automatic fallback to `tesseract_ocr`.
    - **Excel (`XLSX`/`XLS`)**: All worksheets are parsed, preserving `sheet_name` and normalizing tabular rows.
    - **CSV**: Character encoding (`UTF-8`, `UTF-8-SIG`, `Latin-1`) and delimiter (`,`, `;`, `\t`, `|`) are auto-detected.
-5. **AI Structured Extraction**: Extracted page text chunks are sent to the backend OpenAI service using **Structured Outputs** with a strict JSON Schema. Missing values are returned as `null` (never invented).
+5. **AI Structured Extraction**: Extracted page text chunks are sent to the Gemini API using a constrained JSON response schema. Missing values are returned as `null` (never invented).
 6. **Deterministic Financial Validation**: The dedicated `ExactDecimal` / `decimal.Decimal` validation engine checks required fields, `subtotal + tax - discount + shipping == total`, `sum(line_items) == subtotal`, duplicate invoices, currency codes, negative amounts, and low-confidence fields.
 7. **Database Persistence & Search Indexing**: Records are stored across `document_pages`, `invoices`, `invoice_line_items`, `validation_issues`, and `document_embeddings` (indexed for both PostgreSQL Full-Text Search and vector similarity search).

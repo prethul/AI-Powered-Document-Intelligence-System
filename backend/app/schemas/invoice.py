@@ -40,48 +40,42 @@ class ExtractedInvoiceSchema:
         return asdict(self)
 
 
-OPENAI_INVOICE_JSON_SCHEMA: Dict[str, Any] = {
-    "name": "invoice_extraction",
-    "strict": True,
-    "schema": {
-        "type": "object",
-        "additionalProperties": False,
-        "required": [
-            "invoice_number",
-            "invoice_date",
-            "supplier_name",
-            "customer_name",
-            "subtotal",
-            "tax",
-            "total",
-            "currency",
-            "source_page_number",
-            "line_items",
-        ],
-        "properties": {
-            "invoice_number": {"type": ["string", "null"]},
-            "invoice_date": {"type": ["string", "null"]},
-            "supplier_name": {"type": ["string", "null"]},
-            "customer_name": {"type": ["string", "null"]},
-            "subtotal": {"type": ["string", "null"]},
-            "tax": {"type": ["string", "null"]},
-            "total": {"type": ["string", "null"]},
-            "currency": {"type": ["string", "null"]},
-            "source_page_number": {"type": "integer"},
-            "line_items": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["description", "quantity", "unit_price", "amount"],
-                    "properties": {
-                        "description": {"type": "string"},
-                        "quantity": {"type": "string"},
-                        "unit_price": {"type": "string"},
-                        "amount": {"type": "string"},
-                    },
+GEMINI_INVOICE_RESPONSE_SCHEMA: Dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "invoice_number": {"type": "STRING", "nullable": True},
+        "invoice_date": {"type": "STRING", "nullable": True},
+        "supplier_name": {"type": "STRING", "nullable": True},
+        "customer_name": {"type": "STRING", "nullable": True},
+        "subtotal": {"type": "STRING", "nullable": True},
+        "tax": {"type": "STRING", "nullable": True},
+        "total": {"type": "STRING", "nullable": True},
+        "currency": {"type": "STRING", "nullable": True},
+        "source_page_number": {"type": "INTEGER"},
+        "line_items": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "description": {"type": "STRING"},
+                    "quantity": {"type": "STRING"},
+                    "unit_price": {"type": "STRING"},
+                    "amount": {"type": "STRING"},
                 },
+                "required": ["description", "quantity", "unit_price", "amount"],
             },
         },
     },
+    "required": [
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "customer_name",
+        "subtotal",
+        "tax",
+        "total",
+        "currency",
+        "source_page_number",
+        "line_items",
+    ],
 }

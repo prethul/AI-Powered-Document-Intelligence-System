@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "FinSight AI — Enterprise Document Intelligence & Financial Audit System",
   description:
-    "AI-Powered Document Intelligence System with OCR, OpenAI Structured Outputs, ExactDecimal Financial Validation, Cross-Document Verification, and Hybrid Vector Search.",
+    "AI-Powered Document Intelligence System with OCR, Gemini structured extraction, ExactDecimal Financial Validation, Cross-Document Verification, and Hybrid Vector Search.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

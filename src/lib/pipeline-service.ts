@@ -231,8 +231,9 @@ export async function ingestAndProcessDocument(params: {
         page_number: p.pageNumber,
         invoice_number: invData.invoiceNumber,
         supplier_name: invData.supplierName,
-        embedding_model:
-          process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small",
+        embedding_model: process.env.GEMINI_API_KEY
+          ? process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"
+          : "local-feature-hashing-64",
       },
     });
   }
@@ -691,7 +692,9 @@ Total: 45360.00`,
         page_number: 1,
         invoice_number: invData.invoiceNumber,
         supplier_name: invData.supplierName,
-        embedding_model: "text-embedding-3-small",
+        embedding_model: process.env.GEMINI_API_KEY
+          ? process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"
+          : "local-feature-hashing-64",
       },
     });
   }

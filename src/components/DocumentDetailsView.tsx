@@ -38,6 +38,55 @@ interface DocumentDetailsViewProps {
   onDataUpdated: () => void;
 }
 
+function formatExtractedTextForDisplay(rawText: string): string {
+  const namedEntities: Record<string, string> = {
+    amp: "&",
+    apos: "'",
+    copy: "\u00a9",
+    euro: "\u20ac",
+    gt: ">",
+    ldquo: "\u201c",
+    lsquo: "\u2018",
+    lt: "<",
+    mdash: "\u2014",
+    nbsp: " ",
+    ndash: "\u2013",
+    pound: "\u00a3",
+    quot: '"',
+    rdquo: "\u201d",
+    reg: "\u00ae",
+    rsquo: "\u2019",
+  };
+  const decodedText = rawText.replace(
+    /&(#(?:x[\da-f]+|\d+)|[a-z]+);/gi,
+    (entity, value: string) => {
+      if (value.startsWith("#")) {
+        const codePoint = value[1]?.toLowerCase() === "x"
+          ? Number.parseInt(value.slice(2), 16)
+          : Number.parseInt(value.slice(1), 10);
+        return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+          ? String.fromCodePoint(codePoint)
+          : entity;
+      }
+      return namedEntities[value.toLowerCase()] || entity;
+    }
+  );
+
+  return decodedText
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!doctype[^>]*>/gi, "")
+    .replace(/<\s*(script|style|template)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+    .replace(/<\s*br\b[^>]*>/gi, "\n")
+    .replace(/<\s*li\b[^>]*>/gi, "\n- ")
+    .replace(/<\s*tr\b[^>]*>/gi, "\n")
+    .replace(/<\/\s*(p|div|li|tr|h[1-6]|section|article)\s*>/gi, "\n")
+    .replace(/<\/?\s*(td|th)\b[^>]*>/gi, " | ")
+    .replace(/<\/?[a-z][a-z0-9:-]*(?:\s+[^<>]*?)?\s*\/?>/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export function DocumentDetailsView({
   documentId,
   currentUserEmail,
@@ -434,7 +483,7 @@ export function DocumentDetailsView({
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
-                Raw OCR Text
+                OCR Text
               </button>
             </div>
           </div>
@@ -482,22 +531,31 @@ export function DocumentDetailsView({
                           : `Digital ${doc.fileType} (${doc.ocrEngine})`}
                       </span>
                       <h3 className="text-lg font-bold mt-2">
-                        {invoice?.supplierName || "Supplier Unspecified"}
+                        {formatExtractedTextForDisplay(
+                          invoice?.supplierName || "Supplier Unspecified"
+                        )}
                       </h3>
                       <p className="text-xs text-slate-500">
                         Billed To:{" "}
                         <span className="font-medium text-slate-700 dark:text-slate-200">
-                          {invoice?.customerName || "N/A"}
+                          {formatExtractedTextForDisplay(
+                            invoice?.customerName || "N/A"
+                          )}
                         </span>
                       </p>
                     </div>
                     <div className="text-right font-mono">
                       <div className="text-xs text-slate-400">INVOICE NO</div>
                       <div className="text-base font-bold text-indigo-600 dark:text-indigo-400">
-                        {invoice?.invoiceNumber || "MISSING"}
+                        {formatExtractedTextForDisplay(
+                          invoice?.invoiceNumber || "MISSING"
+                        )}
                       </div>
                       <div className="text-xs text-slate-500 mt-1">
-                        Date: {invoice?.invoiceDate || "MISSING"}
+                        Date:{" "}
+                        {formatExtractedTextForDisplay(
+                          invoice?.invoiceDate || "MISSING"
+                        )}
                       </div>
                     </div>
                   </div>
@@ -523,7 +581,9 @@ export function DocumentDetailsView({
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                         {lineItems.map((li, i) => (
                           <tr key={i}>
-                            <td className="py-2 pr-2">{li.description}</td>
+                            <td className="py-2 pr-2">
+                              {formatExtractedTextForDisplay(li.description)}
+                            </td>
                             <td className="py-2 text-right font-mono">
                               {li.quantity}
                             </td>
@@ -580,8 +640,10 @@ export function DocumentDetailsView({
                       </span>
                     </div>
                     <pre className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-mono whitespace-pre-wrap text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {activePageObj?.extractedText ||
-                        "No text extracted on this page."}
+                      {formatExtractedTextForDisplay(
+                        activePageObj?.extractedText ||
+                          "No text extracted on this page."
+                      )}
                     </pre>
                   </div>
                 </div>
@@ -589,7 +651,7 @@ export function DocumentDetailsView({
                 <div>
                   <div className="flex items-center justify-between text-xs font-mono text-slate-500 pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
                     <span>
-                      RAW OCR / TEXT STREAM — PAGE {activePageObj?.pageNumber}
+                      OCR / TEXT STREAM — PAGE {activePageObj?.pageNumber}
                     </span>
                     <span>
                       CONFIDENCE:{" "}
@@ -600,7 +662,9 @@ export function DocumentDetailsView({
                     </span>
                   </div>
                   <pre className="text-xs font-mono whitespace-pre-wrap text-slate-800 dark:text-slate-200 leading-relaxed">
-                    {activePageObj?.extractedText}
+                    {formatExtractedTextForDisplay(
+                      activePageObj?.extractedText || ""
+                    )}
                   </pre>
                 </div>
               )}

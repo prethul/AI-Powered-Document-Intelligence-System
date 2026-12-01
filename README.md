@@ -1,6 +1,6 @@
 # FinSight AI — Enterprise AI-Powered Document Intelligence System
 
-An enterprise SaaS platform that automates business document processing, OCR extraction, OpenAI Structured Outputs invoice parsing, deterministic Decimal financial validation, duplicate detection, PDF-to-Excel cross-document verification, and hybrid full-text + vector semantic search.
+An enterprise SaaS platform that automates business document processing, OCR extraction, Gemini structured invoice parsing and embeddings, deterministic Decimal financial validation, duplicate detection, PDF-to-Excel cross-document verification, and hybrid full-text + vector semantic search.
 
 ---
 
@@ -59,7 +59,7 @@ ai-document-intelligence/
 │   │   │   ├── excel_processor.py
 │   │   │   └── csv_processor.py
 │   │   ├── schemas/invoice.py
-│   │   ├── services/openai_service.py
+│   │   ├── services/gemini_service.py
 │   │   ├── validators/financial_validator.py
 │   │   ├── workers/celery_app.py
 │   │   └── main.py
@@ -89,9 +89,9 @@ ai-document-intelligence/
 Copy `.env.example` to `.env` and configure the following variables as needed:
 
 ```env
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 GOOGLE_CLOUD_PROJECT=
 GOOGLE_CLOUD_LOCATION=us
 GOOGLE_DOCUMENT_AI_PROCESSOR_ID=
@@ -105,7 +105,7 @@ SECRET_KEY=change-this-in-production
 FRONTEND_URL=http://localhost:3000
 ```
 
-- **Missing Credential Behavior**: When `OPENAI_API_KEY` or `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` is not set in `.env`, the `/api/v1/health` endpoint and the **Settings** UI page explicitly disclose that live external API credentials are not configured and automatically activate the deterministic schema parser and local OCR/vector hashing fallback so document ingestion, financial validation, cross-verification, and search remain 100% operational.
+- **Missing Credential Behavior**: When `GEMINI_API_KEY` or `GOOGLE_DOCUMENT_AI_PROCESSOR_ID` is not set in `.env`, the `/api/v1/health` endpoint and the **Settings** UI page disclose that live external API credentials are not configured and use the deterministic schema parser and local OCR/vector hashing fallback. After enabling Gemini, restart the frontend and reprocess previously uploaded documents to regenerate their embeddings with the Gemini model.
 
 ---
 
@@ -127,7 +127,7 @@ npm run start
 ```bash
 cd backend
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8000 --env-file ..\.env
 ```
 
 ### Automated Test Execution & Reproducible Evaluation Benchmark

@@ -1,6 +1,6 @@
 # AI Prompts Documentation & AI-Assisted Development Disclosure
 
-## 1. System Prompt for OpenAI Structured Outputs Extraction
+## 1. System Prompt for Gemini Structured Invoice Extraction
 ```text
 You are an enterprise financial audit extraction engine.
 Extract structured invoice fields strictly from the provided document pages.
@@ -12,8 +12,8 @@ Rules:
 5. Preserve exact numeric strings from the source document so the backend Decimal validation service can verify arithmetic deterministically.
 ```
 
-## 2. Strict JSON Schema (`response_format: { type: "json_schema" }`)
-- Enforces `strict: true` and `additionalProperties: false` across `invoice_number`, `invoice_date`, `supplier_name`, `customer_name`, `subtotal`, `tax`, `total`, `currency`, `source_page_number`, and `line_items` (`description`, `quantity`, `unit_price`, `amount`).
+## 2. Gemini JSON Response Schema
+- Constrains the JSON response to `invoice_number`, `invoice_date`, `supplier_name`, `customer_name`, `subtotal`, `tax`, `total`, `currency`, `source_page_number`, and `line_items` (`description`, `quantity`, `unit_price`, `amount`).
 
 ## 3. AI-Assisted Development Disclosure
 - **Development Methodology**: This system was architected and implemented with AI-assisted full-stack engineering tools.

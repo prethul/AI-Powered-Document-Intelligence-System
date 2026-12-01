@@ -4,9 +4,11 @@ from dataclasses import dataclass
 
 @dataclass
 class Settings:
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-    OPENAI_EMBEDDING_MODEL: str = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    GEMINI_EMBEDDING_MODEL: str = os.getenv(
+        "GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"
+    )
     GOOGLE_CLOUD_PROJECT: str = os.getenv("GOOGLE_CLOUD_PROJECT", "")
     GOOGLE_CLOUD_LOCATION: str = os.getenv("GOOGLE_CLOUD_LOCATION", "us")
     GOOGLE_DOCUMENT_AI_PROCESSOR_ID: str = os.getenv("GOOGLE_DOCUMENT_AI_PROCESSOR_ID", "")
@@ -24,8 +26,11 @@ class Settings:
     LOW_CONFIDENCE_THRESHOLD: float = float(os.getenv("LOW_CONFIDENCE_THRESHOLD", "0.82"))
 
     @property
-    def has_openai(self) -> bool:
-        return bool(self.OPENAI_API_KEY and not self.OPENAI_API_KEY.startswith("your_"))
+    def has_gemini(self) -> bool:
+        return bool(
+            self.GEMINI_API_KEY.strip()
+            and not self.GEMINI_API_KEY.strip().startswith("your_")
+        )
 
     @property
     def has_google_doc_ai(self) -> bool:

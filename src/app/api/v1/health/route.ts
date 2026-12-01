@@ -12,10 +12,11 @@ export async function GET() {
     dbConnected = false;
   }
 
-  const hasOpenAI = Boolean(
-    process.env.OPENAI_API_KEY &&
-      !process.env.OPENAI_API_KEY.includes("your_") &&
-      process.env.OPENAI_API_KEY.trim().length > 10
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || "";
+  const hasGemini = Boolean(
+    geminiApiKey &&
+      !geminiApiKey.startsWith("your_") &&
+      geminiApiKey.length > 10
   );
   const hasGoogleDocAI = Boolean(
     process.env.GOOGLE_CLOUD_PROJECT &&
@@ -37,17 +38,17 @@ export async function GET() {
         engine: pgVersion || "PostgreSQL (Drizzle ORM / SQLAlchemy)",
         fts_enabled: true,
       },
-      openai: {
-        configured: hasOpenAI,
-        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      gemini: {
+        configured: hasGemini,
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         embedding_model:
-          process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small",
-        mode: hasOpenAI
-          ? "live_openai_structured_outputs"
+          process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001",
+        mode: hasGemini
+          ? "live_gemini_structured_outputs_and_embeddings"
           : "deterministic_schema_parser_fallback",
-        setup_notice: hasOpenAI
+        setup_notice: hasGemini
           ? null
-          : "Set OPENAI_API_KEY and OPENAI_MODEL in .env to enable live GPT-4o Structured Outputs and OpenAI Embeddings.",
+          : "Set GEMINI_API_KEY in .env to enable Gemini invoice extraction and embeddings.",
       },
       google_document_ai: {
         configured: hasGoogleDocAI,

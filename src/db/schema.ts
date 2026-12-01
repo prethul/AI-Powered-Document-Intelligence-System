@@ -93,7 +93,7 @@ export interface ExtractedInvoiceJson {
   missing_fields: string[];
   uncertain_fields: string[];
   extraction_model: string;
-  extraction_mode: "openai_structured" | "deterministic_parser";
+  extraction_mode: "gemini_structured" | "deterministic_parser";
 }
 
 export interface ConfidenceDataJson {

@@ -1,6 +1,6 @@
 """
 FastAPI Backend Entrypoint (Versioned /api/v1 Endpoints)
-Connects PDF/Image/Excel/CSV processors, OpenAI Structured Outputs service,
+Connects PDF/Image/Excel/CSV processors, Gemini structured extraction service,
 Exact Decimal Financial Validator, Cross-Verification Engine, and Celery Worker.
 """
 
@@ -10,7 +10,7 @@ from backend.app.processors.pdf_processor import process_pdf_in_batches
 from backend.app.processors.image_processor import process_image_bytes
 from backend.app.processors.excel_processor import process_excel_workbook_data
 from backend.app.processors.csv_processor import process_csv_bytes
-from backend.app.services.openai_service import OpenAIExtractionService
+from backend.app.services.gemini_service import GeminiExtractionService
 from backend.app.validators.financial_validator import (
     validate_invoice_record,
     cross_verify_documents,
@@ -21,7 +21,7 @@ def get_system_health() -> Dict[str, Any]:
     return {
         "status": "healthy",
         "version": "1.0.0",
-        "openai_configured": settings.has_openai,
+        "gemini_configured": settings.has_gemini,
         "google_document_ai_configured": settings.has_google_doc_ai,
         "supabase_configured": settings.has_supabase,
     }
@@ -45,8 +45,8 @@ def run_document_pipeline(
         )
         pages = pdf_res["pages"]
 
-    ai_service = OpenAIExtractionService(
-        api_key=settings.OPENAI_API_KEY, model=settings.OPENAI_MODEL
+    ai_service = GeminiExtractionService(
+        api_key=settings.GEMINI_API_KEY, model=settings.GEMINI_MODEL
     )
     extracted = ai_service.extract_structured_invoice(pages)
     invoice_dict = extracted.to_dict()

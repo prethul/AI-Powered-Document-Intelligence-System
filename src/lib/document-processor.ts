@@ -552,7 +552,7 @@ export function parseInvoiceDeterministically(
       source_text_evidence: evidence,
       missing_fields: missingFields,
       uncertain_fields: uncertainFields,
-      extraction_model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      extraction_model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
       extraction_mode: "deterministic_parser",
     },
     confidenceData: {
@@ -563,187 +563,237 @@ export function parseInvoiceDeterministically(
   };
 }
 
+const GEMINI_INVOICE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    invoice_number: { type: "STRING", nullable: true },
+    invoice_date: { type: "STRING", nullable: true },
+    supplier_name: { type: "STRING", nullable: true },
+    customer_name: { type: "STRING", nullable: true },
+    subtotal: { type: "STRING", nullable: true },
+    tax: { type: "STRING", nullable: true },
+    total: { type: "STRING", nullable: true },
+    currency: { type: "STRING", nullable: true },
+    source_page_number: { type: "INTEGER" },
+    line_items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          description: { type: "STRING" },
+          quantity: { type: "STRING" },
+          unit_price: { type: "STRING" },
+          amount: { type: "STRING" },
+        },
+        required: ["description", "quantity", "unit_price", "amount"],
+      },
+    },
+  },
+  required: [
+    "invoice_number",
+    "invoice_date",
+    "supplier_name",
+    "customer_name",
+    "subtotal",
+    "tax",
+    "total",
+    "currency",
+    "source_page_number",
+    "line_items",
+  ],
+} as const;
+
+function getGeminiApiKey(): string {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
+  return apiKey.startsWith("your_") ? "" : apiKey;
+}
+
 /**
- * OpenAI Structured Outputs Invoice Extractor with Strict JSON Schema
- * Uses process.env.OPENAI_API_KEY when configured; cleanly falls back to deterministic parser otherwise.
+ * Uses Gemini JSON responses when configured; otherwise uses the deterministic parser.
  */
 export async function extractInvoiceFromPages(
   pages: ExtractedPageResult[]
 ): Promise<DocumentProcessingOutput["extractedInvoice"]> {
   const deterministicResult = parseInvoiceDeterministically(pages);
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = getGeminiApiKey();
 
-  if (!apiKey || apiKey.trim() === "" || apiKey.includes("your_")) {
+  if (!apiKey) {
     return deterministicResult;
   }
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const chunkedText = pages
     .slice(0, 15)
     .map((p) => `--- PAGE ${p.pageNumber} ---\n${p.extractedText.slice(0, 3000)}`)
     .join("\n\n");
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  let response: Response;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
-
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are an enterprise financial audit extraction engine. Extract structured invoice fields strictly from the provided document pages. Rules: Never invent missing invoice information. Use null for unavailable fields. Never assume currency. Never guess dates.",
-          },
-          {
-            role: "user",
-            content: chunkedText,
-          },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "invoice_extraction",
-            strict: true,
-            schema: {
-              type: "object",
-              additionalProperties: false,
-              required: [
-                "invoice_number",
-                "invoice_date",
-                "supplier_name",
-                "customer_name",
-                "subtotal",
-                "tax",
-                "total",
-                "currency",
-                "source_page_number",
-                "line_items",
-              ],
-              properties: {
-                invoice_number: { type: ["string", "null"] },
-                invoice_date: { type: ["string", "null"] },
-                supplier_name: { type: ["string", "null"] },
-                customer_name: { type: ["string", "null"] },
-                subtotal: { type: ["string", "null"] },
-                tax: { type: ["string", "null"] },
-                total: { type: ["string", "null"] },
-                currency: { type: ["string", "null"] },
-                source_page_number: { type: " integer" as "integer" },
-                line_items: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    additionalProperties: false,
-                    required: ["description", "quantity", "unit_price", "amount"],
-                    properties: {
-                      description: { type: "string" },
-                      quantity: { type: "string" },
-                      unit_price: { type: "string" },
-                      amount: { type: "string" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      }),
-    });
-
-    clearTimeout(timeout);
-    if (!response.ok) {
-      return deterministicResult;
-    }
-
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) return deterministicResult;
-
-    const parsed = JSON.parse(content);
-    return {
-      ...deterministicResult,
-      invoiceNumber: parsed.invoice_number ?? deterministicResult.invoiceNumber,
-      invoiceDate: parsed.invoice_date ?? deterministicResult.invoiceDate,
-      supplierName: parsed.supplier_name ?? deterministicResult.supplierName,
-      customerName: parsed.customer_name ?? deterministicResult.customerName,
-      subtotal: parsed.subtotal ?? deterministicResult.subtotal,
-      tax: parsed.tax ?? deterministicResult.tax,
-      total: parsed.total ?? deterministicResult.total,
-      currency: parsed.currency ?? deterministicResult.currency,
-      sourcePageNumber: parsed.source_page_number || 1,
-      lineItems:
-        Array.isArray(parsed.line_items) && parsed.line_items.length > 0
-          ? parsed.line_items.map(
-              (
-                li: {
-                  description: string;
-                  quantity: string;
-                  unit_price: string;
-                  amount: string;
-                },
-                idx: number
-              ) => ({
-                lineNumber: idx + 1,
-                description: li.description,
-                quantity: new ExactDecimal(li.quantity).toFixed(2),
-                unitPrice: new ExactDecimal(li.unit_price).toFixed(2),
-                amount: new ExactDecimal(li.amount).toFixed(2),
-                sourcePage: parsed.source_page_number || 1,
-                confidence: 0.96,
-              })
-            )
-          : deterministicResult.lineItems,
-      extractedJson: {
-        ...deterministicResult.extractedJson,
-        extraction_model: model,
-        extraction_mode: "openai_structured",
-      },
-    };
-  } catch {
-    return deterministicResult;
-  }
-}
-
-/**
- * Semantic Vector Embedding Generator (OpenAI Embeddings API + Deterministic 64-D Vector Fallback)
- * Ensures semantic search never breaks ordinary document processing when credentials are absent.
- */
-export async function computeTextEmbedding(text: string): Promise<number[]> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  const model = process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small";
-
-  if (apiKey && !apiKey.includes("your_")) {
-    try {
-      const res = await fetch("https://api.openai.com/v1/embeddings", {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          "x-goog-api-key": apiKey,
         },
+        signal: controller.signal,
         body: JSON.stringify({
-          input: text.slice(0, 6000),
-          model,
+          systemInstruction: {
+            parts: [
+              {
+                text: "You are an enterprise financial audit extraction engine. Extract invoice fields only from the provided document pages. Never invent missing information; use null when unavailable. Never assume currency or guess dates. Return exact numeric strings from the source.",
+              },
+            ],
+          },
+          contents: [{ role: "user", parts: [{ text: chunkedText }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: "application/json",
+            responseSchema: GEMINI_INVOICE_SCHEMA,
+          },
         }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const vec = json?.data?.[0]?.embedding;
-        if (Array.isArray(vec) && vec.length > 0) {
-          return vec.slice(0, 64);
-        }
       }
-    } catch {
-      // Fallback to deterministic local semantic vector below
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!response.ok) {
+    const error = (await response.json().catch(() => undefined)) as
+      | { error?: { message?: string } }
+      | undefined;
+    throw new Error(
+      `Gemini invoice extraction failed (${response.status}): ${
+        error?.error?.message || "check the configured model and API key"
+      }`
+    );
+  }
+
+  const data = (await response.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const content = data.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text || "")
+    .join("");
+  if (!content) {
+    throw new Error("Gemini invoice extraction returned no structured content");
+  }
+
+  const parsed = JSON.parse(content) as {
+    invoice_number: string | null;
+    invoice_date: string | null;
+    supplier_name: string | null;
+    customer_name: string | null;
+    subtotal: string | null;
+    tax: string | null;
+    total: string | null;
+    currency: string | null;
+    source_page_number: number;
+    line_items: Array<{
+      description: string;
+      quantity: string;
+      unit_price: string;
+      amount: string;
+    }>;
+  };
+  return {
+    ...deterministicResult,
+    invoiceNumber: parsed.invoice_number ?? deterministicResult.invoiceNumber,
+    invoiceDate: parsed.invoice_date ?? deterministicResult.invoiceDate,
+    supplierName: parsed.supplier_name ?? deterministicResult.supplierName,
+    customerName: parsed.customer_name ?? deterministicResult.customerName,
+    subtotal: parsed.subtotal ?? deterministicResult.subtotal,
+    tax: parsed.tax ?? deterministicResult.tax,
+    total: parsed.total ?? deterministicResult.total,
+    currency: parsed.currency ?? deterministicResult.currency,
+    sourcePageNumber: parsed.source_page_number || 1,
+    lineItems:
+      Array.isArray(parsed.line_items) && parsed.line_items.length > 0
+        ? parsed.line_items.map((li, idx) => ({
+            lineNumber: idx + 1,
+            description: li.description,
+            quantity: new ExactDecimal(li.quantity).toFixed(2),
+            unitPrice: new ExactDecimal(li.unit_price).toFixed(2),
+            amount: new ExactDecimal(li.amount).toFixed(2),
+            sourcePage: parsed.source_page_number || 1,
+            confidence: 0.96,
+          }))
+        : deterministicResult.lineItems,
+    extractedJson: {
+      ...deterministicResult.extractedJson,
+      extraction_model: model,
+      extraction_mode: "gemini_structured",
+    },
+  };
+}
+
+/**
+ * Generates Gemini retrieval embeddings or falls back to local feature hashing.
+ */
+export async function computeTextEmbedding(
+  text: string,
+  taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY" = "RETRIEVAL_DOCUMENT"
+): Promise<number[]> {
+  const apiKey = getGeminiApiKey();
+  const model = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
+
+  if (apiKey) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            content: { parts: [{ text: text.slice(0, 6000) }] },
+            taskType,
+            outputDimensionality: 768,
+          }),
+        }
+      );
+    } finally {
+      clearTimeout(timeout);
     }
+
+    if (!response.ok) {
+      const error = (await response.json().catch(() => undefined)) as
+        | { error?: { message?: string } }
+        | undefined;
+      throw new Error(
+        `Gemini embedding request failed (${response.status}): ${
+          error?.error?.message || "check the configured embedding model and API key"
+        }`
+      );
+    }
+
+    const data = (await response.json()) as {
+      embedding?: { values?: number[] };
+    };
+    const values = data.embedding?.values;
+    if (
+      !values ||
+      values.length === 0 ||
+      values.some((value) => !Number.isFinite(value))
+    ) {
+      throw new Error("Gemini embedding response did not contain valid vector values");
+    }
+    const norm = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+    if (!norm) {
+      throw new Error("Gemini embedding response contained a zero vector");
+    }
+    return values.map((value) => Number((value / norm).toFixed(7)));
   }
 
   // Deterministic 64-dimensional semantic feature hashing vector
@@ -765,7 +815,6 @@ export async function computeTextEmbedding(text: string): Promise<number[]> {
     const sign = h & 1 ? 1 : -1;
     vec[bucket] += sign * 1.0;
 
-    // Also hash 3-char prefix for morphological similarity
     if (token.length >= 3) {
       const prefix = token.slice(0, 3);
       let hp = 2166136261;
@@ -782,8 +831,8 @@ export async function computeTextEmbedding(text: string): Promise<number[]> {
 }
 
 export function cosineSimilarity(a: number[], b: number[]): number {
-  const len = Math.min(a.length, b.length);
-  if (len === 0) return 0;
+  if (a.length === 0 || a.length !== b.length) return 0;
+  const len = a.length;
   let dot = 0;
   let normA = 0;
   let normB = 0;

@@ -20,7 +20,7 @@
 - **`PATCH /api/v1/validation/issues/{id}`**: Resolve or ignore an issue, optionally applying the expected Decimal value directly to the invoice record.
 
 ## 4. Search Endpoints
-- **`GET /api/v1/search`**: Supports `mode=keyword` (PostgreSQL Full-Text Search `to_tsvector`), `mode=semantic` (OpenAI Embeddings + vector cosine similarity), and `mode=hybrid`, plus structured filters (`invoice_number`, `supplier`, `customer`, `min_amount`, `max_amount`, `currency`, `date_from`, `date_to`).
+- **`GET /api/v1/search`**: Supports `mode=keyword` (PostgreSQL Full-Text Search `to_tsvector`), `mode=semantic` (Gemini Embeddings + vector cosine similarity), and `mode=hybrid`, plus structured filters (`invoice_number`, `supplier`, `customer`, `min_amount`, `max_amount`, `currency`, `date_from`, `date_to`).
 
 ## 5. Cross-Verification Endpoints
 - **`POST /api/v1/cross-verification`**: Compare `source_document_id` and `target_document_id` across all invoice header fields and line items (`matched`, `mismatched`, `missing_in_source`, `missing_in_target`, `needs_review`).

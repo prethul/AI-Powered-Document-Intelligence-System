@@ -249,7 +249,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
 
       setUploadProgress(100);
       setUploadSuccess(
-        `Successfully uploaded and processed ${data.count} document(s) through OCR, OpenAI Schema Extraction, and ExactDecimal Financial Validation.`
+        `Successfully uploaded and processed ${data.count} document(s) through OCR, Gemini extraction, and ExactDecimal Financial Validation.`
       );
       setStagedFiles([]);
       await fetchAllCoreData();
@@ -713,7 +713,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                     Financial Document Intelligence Overview
                   </h1>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Real-time PostgreSQL telemetry across OCR extraction, OpenAI
+                    Real-time PostgreSQL telemetry across OCR extraction, Gemini
                     Structured Outputs, and ExactDecimal financial validation.
                   </p>
                 </div>
@@ -1680,7 +1680,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                   Extracted Invoice Records Ledger
                 </h1>
                 <p className="text-xs text-slate-500">
-                  Structured financial records extracted via OpenAI JSON Schema
+                  Structured financial records extracted via Gemini JSON Schema
                   and verified by ExactDecimal arithmetic.
                 </p>
               </div>

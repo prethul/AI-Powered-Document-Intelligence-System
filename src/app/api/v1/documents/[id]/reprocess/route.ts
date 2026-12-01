@@ -5,12 +5,16 @@ import {
   documentPages,
   invoices,
   invoiceLineItems,
+  documentEmbeddings,
   processingJobs,
   validationIssues,
   auditLogs,
 } from "@/db/schema";
 import { eq, asc } from "drizzle-orm";
-import { extractInvoiceFromPages } from "@/lib/document-processor";
+import {
+  computeTextEmbedding,
+  extractInvoiceFromPages,
+} from "@/lib/document-processor";
 import {
   validateInvoiceFinancially,
   normalizeSupplierName,
@@ -56,6 +60,36 @@ export async function POST(
       confidenceScore: p.confidenceScore || 0.95,
     }))
   );
+
+  const regeneratedEmbeddings: Array<{
+    chunkIndex: number;
+    chunkText: string;
+    embedding: number[];
+    metadata: {
+      page_number: number;
+      invoice_number: string | null;
+      supplier_name: string | null;
+      embedding_model: string;
+    };
+  }> = [];
+  for (const page of pages) {
+    const chunkText =
+      `${extracted.invoiceNumber || ""} ${extracted.supplierName || ""} ` +
+      `${extracted.customerName || ""} ${page.extractedText}`.trim();
+    regeneratedEmbeddings.push({
+      chunkIndex: page.pageNumber - 1,
+      chunkText: chunkText.slice(0, 2000),
+      embedding: await computeTextEmbedding(chunkText),
+      metadata: {
+        page_number: page.pageNumber,
+        invoice_number: extracted.invoiceNumber,
+        supplier_name: extracted.supplierName,
+        embedding_model: process.env.GEMINI_API_KEY?.trim()
+          ? process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"
+          : "local-feature-hashing-64",
+      },
+    });
+  }
 
   const existingInvRows = await db
     .select({
@@ -133,6 +167,18 @@ export async function POST(
       });
     }
   }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(documentEmbeddings)
+      .where(eq(documentEmbeddings.documentId, docId));
+    for (const embedding of regeneratedEmbeddings) {
+      await tx.insert(documentEmbeddings).values({
+        documentId: docId,
+        ...embedding,
+      });
+    }
+  });
 
   // Refresh open validation issues
   await db

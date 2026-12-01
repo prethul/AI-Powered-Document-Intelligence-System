@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
   // Semantic Vector Search similarity map when mode is semantic or hybrid
   const semanticScoreByDoc = new Map<number, { score: number; snippet: string }>();
   if (query && (mode === "semantic" || mode === "hybrid")) {
-    const queryVec = await computeTextEmbedding(query);
+    const queryVec = await computeTextEmbedding(query, "RETRIEVAL_QUERY");
     const allEmbeds = await db.select().from(documentEmbeddings);
     for (const emb of allEmbeds) {
       const sim = cosineSimilarity(queryVec, emb.embedding);
@@ -186,8 +186,8 @@ export async function GET(req: NextRequest) {
     query,
     mode,
     count: results.length,
-    embeddingEngine: process.env.OPENAI_API_KEY
-      ? `OpenAI (${process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small"})`
+    embeddingEngine: process.env.GEMINI_API_KEY
+      ? `Gemini (${process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"})`
       : "Deterministic Vector Feature Hashing + PostgreSQL FTS",
     items: results,
   });

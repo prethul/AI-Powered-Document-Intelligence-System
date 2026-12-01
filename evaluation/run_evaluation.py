@@ -95,12 +95,12 @@ def run_benchmark() -> dict:
         ),
         "avg_processing_time_ms": round(sum(durations_ms) / max(1, len(durations_ms)), 3),
         "credentials_disclosure": {
-            "openai_live_tested": settings.has_openai,
+            "gemini_live_tested": settings.has_gemini,
             "google_document_ai_live_tested": settings.has_google_doc_ai,
             "note": (
                 "Evaluated using deterministic schema parser & Decimal validation engine."
-                if not settings.has_openai
-                else "Evaluated with live OpenAI API key."
+                if not settings.has_gemini
+                else "Evaluated with live Gemini API key."
             ),
         },
     }

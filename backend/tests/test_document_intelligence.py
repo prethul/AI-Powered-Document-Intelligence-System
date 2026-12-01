@@ -22,6 +22,9 @@ Tests all 19 required capabilities:
 import unittest
 import os
 import sys
+import json
+from io import BytesIO
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
@@ -29,7 +32,8 @@ from backend.app.processors.pdf_processor import process_pdf_in_batches
 from backend.app.processors.image_processor import process_image_bytes
 from backend.app.processors.excel_processor import process_excel_workbook_data
 from backend.app.processors.csv_processor import process_csv_bytes
-from backend.app.services.openai_service import OpenAIExtractionService
+from backend.app.services.gemini_service import GeminiExtractionService
+from backend.app.core.config import settings
 from backend.app.validators.financial_validator import (
     validate_invoice_record,
     cross_verify_documents,
@@ -99,7 +103,7 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertEqual(res["rows"][0]["amount"], "9000.00")
 
     def test_06_ai_extraction_never_invents_missing_values(self):
-        svc = OpenAIExtractionService()
+        svc = GeminiExtractionService()
         pages = [
             {
                 "page_number": 1,
@@ -113,6 +117,56 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertIsNone(extracted.currency)
         self.assertIn("invoice_date", extracted.missing_fields)
         self.assertIn("currency", extracted.missing_fields)
+
+    @patch("backend.app.services.gemini_service.urlopen")
+    def test_gemini_structured_extraction_uses_api_response(self, mock_urlopen):
+        response_body = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "invoice_number": "INV-2026-555",
+                                        "invoice_date": "2026-02-14",
+                                        "supplier_name": "Apex Cloud",
+                                        "customer_name": "Northwind",
+                                        "subtotal": "100.00",
+                                        "tax": "10.00",
+                                        "total": "110.00",
+                                        "currency": "USD",
+                                        "source_page_number": 1,
+                                        "line_items": [
+                                            {
+                                                "description": "Service",
+                                                "quantity": "1",
+                                                "unit_price": "100.00",
+                                                "amount": "100.00",
+                                            }
+                                        ],
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        mock_urlopen.return_value = BytesIO(json.dumps(response_body).encode("utf-8"))
+
+        service = GeminiExtractionService(api_key="test-key")
+        result = service.extract_structured_invoice(
+            [{"page_number": 1, "extracted_text": "Invoice Number: INV-2026-555"}]
+        )
+
+        self.assertEqual(result.invoice_number, "INV-2026-555")
+        self.assertEqual(result.total, "110.00")
+        self.assertEqual(len(result.line_items), 1)
+        request = mock_urlopen.call_args.args[0]
+        self.assertIn("models/gemini-3.5-flash-lite:generateContent", request.full_url)
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
+        self.assertEqual(json.loads(request.data)["generationConfig"]["responseMimeType"], "application/json")
 
     def test_07_decimal_financial_validation_and_discounts(self):
         valid_invoice = {
@@ -235,7 +289,8 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertTrue(required_tables.issubset(set(TABLE_DEFINITIONS_METADATA.keys())))
 
     def test_12_reproducible_evaluation_benchmark(self):
-        report = run_benchmark()
+        with patch.object(settings, "GEMINI_API_KEY", ""):
+            report = run_benchmark()
         self.assertEqual(report["total_documents"], 4)
         self.assertEqual(report["success_rate_pct"], 100.0)
         self.assertEqual(report["field_level_accuracy_pct"], 100.0)
