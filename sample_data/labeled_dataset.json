@@ -1,0 +1,66 @@
+[
+  {
+    "filename": "INV-2026-0041_Apex_Cloud_Services.pdf",
+    "file_type": "PDF",
+    "raw_text": "INVOICE\nInvoice Number: INV-2026-0041\nInvoice Date: 2026-02-14\nSupplier Name: Apex Cloud Services Inc.\nCustomer Name: Global Horizon Financial Ltd.\nCurrency: USD\nRow 1 | Description: Dedicated H100 AI Compute Cluster (Monthly) | Quantity: 2 | Unit Price: 4500.00 | Amount: 9000.00\nRow 2 | Description: Enterprise pgvector High-Availability Storage (10TB) | Quantity: 4 | Unit Price: 950.00 | Amount: 3800.00\nRow 3 | Description: 24/7 SOC2 Dedicated Security Telemetry | Quantity: 1 | Unit Price: 2000.00 | Amount: 2000.00\nSubtotal: 14800.00\nTax (8%): 1184.00\nTotal: 15984.00",
+    "ground_truth": {
+      "invoice_number": "INV-2026-0041",
+      "invoice_date": "2026-02-14",
+      "supplier_name": "Apex Cloud Services Inc.",
+      "customer_name": "Global Horizon Financial Ltd.",
+      "subtotal": "14800.00",
+      "tax": "1184.00",
+      "total": "15984.00",
+      "currency": "USD",
+      "expected_validation_issues": 0
+    }
+  },
+  {
+    "filename": "INV-2026-0089_Meridian_Logistics_Scanned.pdf",
+    "file_type": "PDF",
+    "raw_text": "SCANNED FREIGHT INVOICE\nInvoice Number: INV-2026-0089\nInvoice Date: 2026-02-18\nSupplier Name: Meridian Global Logistics LLC\nCustomer Name: Global Horizon Financial Ltd.\nCurrency: USD\nRow 1 | Description: Trans-Pacific Air Charter Container #441 | Quantity: 3 | Unit Price: 2100.00 | Amount: 6300.00\nRow 2 | Description: Customs Bond & Hazmat Clearance | Quantity: 1 | Unit Price: 1950.00 | Amount: 1950.00\nSubtotal: 8500.00\nTax: 680.00\nTotal: 9450.00",
+    "ground_truth": {
+      "invoice_number": "INV-2026-0089",
+      "invoice_date": "2026-02-18",
+      "supplier_name": "Meridian Global Logistics LLC",
+      "customer_name": "Global Horizon Financial Ltd.",
+      "subtotal": "8500.00",
+      "tax": "680.00",
+      "total": "9450.00",
+      "currency": "USD",
+      "expected_validation_issues": 2
+    }
+  },
+  {
+    "filename": "INV-2026-0104_Nordic_Precision_GmbH.csv",
+    "file_type": "CSV",
+    "raw_text": "Invoice Number: INV-2026-0104\nSupplier Name: Nordic Precision Engineering GmbH\nCustomer Name: Global Horizon Financial Ltd.\nCurrency: EUR\nRow 1 | Description: Cryogenic Wafer Metrology Sensor Array | Quantity: 4 | Unit Price: 6500.00 | Amount: 26000.00\nRow 2 | Description: Unlabeled Adjustment Entry | Quantity: 1 | Unit Price: -1400.00 | Amount: -1400.00\nSubtotal: 24600.00\nTax: 4674.00\nTotal: 29274.00",
+    "ground_truth": {
+      "invoice_number": "INV-2026-0104",
+      "invoice_date": null,
+      "supplier_name": "Nordic Precision Engineering GmbH",
+      "customer_name": "Global Horizon Financial Ltd.",
+      "subtotal": "24600.00",
+      "tax": "4674.00",
+      "total": "29274.00",
+      "currency": "EUR",
+      "expected_validation_issues": 2
+    }
+  },
+  {
+    "filename": "INV-2026-0118_Vanguard_BioLabs.png",
+    "file_type": "PNG",
+    "raw_text": "COMMERCIAL TAX INVOICE\nInvoice Number: INV-2026-0118\nInvoice Date: 2026-02-22\nSupplier Name: Vanguard BioLabs UK PLC\nCustomer Name: Global Horizon Financial Ltd.\nCurrency: GBP\nRow 1 | Description: High-Throughput Mass Spectrometry Calibration | Quantity: 2 | Unit Price: 2400.00 | Amount: 4800.00\nRow 2 | Description: ISO-17025 Certified Reagent Kit Batch | Quantity: 4 | Unit Price: 400.00 | Amount: 1600.00\nSubtotal: 6400.00\nTax: 1280.00\nTotal: 7680.00",
+    "ground_truth": {
+      "invoice_number": "INV-2026-0118",
+      "invoice_date": "2026-02-22",
+      "supplier_name": "Vanguard BioLabs UK PLC",
+      "customer_name": "Global Horizon Financial Ltd.",
+      "subtotal": "6400.00",
+      "tax": "1280.00",
+      "total": "7680.00",
+      "currency": "GBP",
+      "expected_validation_issues": 0
+    }
+  }
+]
