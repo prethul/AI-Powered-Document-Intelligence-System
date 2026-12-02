@@ -208,6 +208,17 @@ export function validateInvoiceFinancially(
     });
   }
 
+  if (!input.customerName || !input.customerName.trim()) {
+    issues.push({
+      issueType: "missing_customer",
+      severity: "medium",
+      description: "Customer / bill-to name is missing from the invoice.",
+      fieldName: "customer_name",
+      expectedValue: "Non-empty customer name",
+      actualValue: input.customerName,
+    });
+  }
+
   // 2. Missing invoice number detection
   if (!input.invoiceNumber || !input.invoiceNumber.trim()) {
     issues.push({
@@ -272,9 +283,41 @@ export function validateInvoiceFinancially(
   const hasTotal = ExactDecimal.isValidNumberString(input.total);
   const hasTax = ExactDecimal.isValidNumberString(input.tax);
 
+  if (!hasSubtotal) {
+    issues.push({
+      issueType: input.subtotal == null || input.subtotal.trim() === ""
+        ? "missing_required_field"
+        : "invalid_numeric_value",
+      severity: "critical",
+      description: input.subtotal == null || input.subtotal.trim() === ""
+        ? "Invoice subtotal is missing."
+        : "Invoice subtotal is not a valid decimal amount.",
+      fieldName: "subtotal",
+      expectedValue: "Numeric decimal value",
+      actualValue: input.subtotal,
+    });
+  }
+
+  if (!hasTax) {
+    issues.push({
+      issueType: input.tax == null || input.tax.trim() === ""
+        ? "missing_required_field"
+        : "invalid_numeric_value",
+      severity: "high",
+      description: input.tax == null || input.tax.trim() === ""
+        ? "Invoice tax is missing; enter 0 when no tax applies."
+        : "Invoice tax is not a valid decimal amount.",
+      fieldName: "tax",
+      expectedValue: "Numeric decimal value (0 when no tax applies)",
+      actualValue: input.tax,
+    });
+  }
+
   if (!hasTotal) {
     issues.push({
-      issueType: "missing_required_field",
+      issueType: input.total == null || input.total.trim() === ""
+        ? "missing_required_field"
+        : "invalid_numeric_value",
       severity: "critical",
       description: "Invoice total amount is missing or non-numeric.",
       fieldName: "total",
@@ -312,9 +355,9 @@ export function validateInvoiceFinancially(
   }
 
   // 7. Subtotal + Tax - Discount + Shipping == Total
-  if (hasSubtotal && hasTotal) {
+  if (hasSubtotal && hasTax && hasTotal) {
     const expectedTotal = subtotalDec
-      .add(hasTax ? taxDec : new ExactDecimal(0))
+      .add(taxDec)
       .sub(discountDec)
       .add(shippingDec);
 
@@ -333,11 +376,50 @@ export function validateInvoiceFinancially(
   // 8. Line items sum vs Subtotal & each line item quantity * unit_price == amount
   if (input.lineItems && input.lineItems.length > 0) {
     let lineSum = new ExactDecimal("0.00");
+    let invalidLineItem = false;
     input.lineItems.forEach((item, idx) => {
+      const fieldValues = [
+        ["quantity", item.quantity],
+        ["unit_price", item.unitPrice],
+        ["amount", item.amount],
+      ] as const;
+      const invalidFields = fieldValues.filter(
+        ([, value]) => !ExactDecimal.isValidNumberString(String(value))
+      );
+      if (!item.description.trim() || invalidFields.length > 0) {
+        invalidLineItem = true;
+        const fieldName = invalidFields.length > 0
+          ? `line_items[${idx}].${invalidFields[0][0]}`
+          : `line_items[${idx}].description`;
+        issues.push({
+          issueType: "invalid_line_item",
+          severity: "high",
+          description: `Line item #${idx + 1} has a missing description or invalid numeric value.`,
+          fieldName,
+          expectedValue: "Description and valid quantity, unit price, and amount",
+          actualValue: invalidFields.length > 0
+            ? String(invalidFields[0][1])
+            : item.description,
+        });
+        return;
+      }
+
       const qty = new ExactDecimal(item.quantity);
       const unit = new ExactDecimal(item.unitPrice);
       const amt = new ExactDecimal(item.amount);
       const expectedLineAmt = qty.mul(unit);
+
+      if (qty.isNegative() || qty.isZero()) {
+        invalidLineItem = true;
+        issues.push({
+          issueType: "invalid_line_item",
+          severity: "high",
+          description: `Line item #${idx + 1} quantity must be greater than zero.`,
+          fieldName: `line_items[${idx}].quantity`,
+          expectedValue: "> 0",
+          actualValue: qty.toFixed(2),
+        });
+      }
 
       if (
         amt.isNegative() &&
@@ -368,6 +450,7 @@ export function validateInvoiceFinancially(
     });
 
     if (
+      !invalidLineItem &&
       hasSubtotal &&
       !lineSum.equalsWithinTolerance(subtotalDec, roundingTolerance)
     ) {
@@ -380,6 +463,15 @@ export function validateInvoiceFinancially(
         actualValue: subtotalDec.toFixed(2),
       });
     }
+  } else {
+    issues.push({
+      issueType: "missing_line_items",
+      severity: "medium",
+      description: "No invoice line items were extracted.",
+      fieldName: "line_items",
+      expectedValue: "At least one line item",
+      actualValue: null,
+    });
   }
 
   // 9. Low-confidence field detection

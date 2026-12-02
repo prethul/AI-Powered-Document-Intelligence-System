@@ -10,12 +10,11 @@ import { ensureSeededDatabase } from "@/lib/pipeline-service";
 import {
   computeTextEmbedding,
   cosineSimilarity,
+  getEmbeddingModelIdentifier,
 } from "@/lib/document-processor";
 import { ExactDecimal } from "@/lib/decimal";
 
 export async function GET(req: NextRequest) {
-  await ensureSeededDatabase();
-
   const { searchParams } = new URL(req.url);
   const query = (searchParams.get("q") || searchParams.get("query") || "").trim();
   const mode = (searchParams.get("mode") || "keyword").toLowerCase(); // keyword | semantic | hybrid
@@ -27,6 +26,35 @@ export async function GET(req: NextRequest) {
   const maxAmount = searchParams.get("max_amount") || "";
   const dateFrom = searchParams.get("date_from") || "";
   const dateTo = searchParams.get("date_to") || "";
+
+  if (!["keyword", "semantic", "hybrid"].includes(mode)) {
+    return NextResponse.json(
+      { error: "mode must be one of: keyword, semantic, hybrid" },
+      { status: 400 }
+    );
+  }
+  if (
+    (minAmount && !ExactDecimal.isValidNumberString(minAmount)) ||
+    (maxAmount && !ExactDecimal.isValidNumberString(maxAmount))
+  ) {
+    return NextResponse.json(
+      { error: "min_amount and max_amount must be valid decimal amounts" },
+      { status: 400 }
+    );
+  }
+  if (
+    minAmount &&
+    maxAmount &&
+    new ExactDecimal(maxAmount).lte(new ExactDecimal(minAmount)) &&
+    !new ExactDecimal(minAmount).lte(new ExactDecimal(maxAmount))
+  ) {
+    return NextResponse.json(
+      { error: "min_amount cannot be greater than max_amount" },
+      { status: 400 }
+    );
+  }
+
+  await ensureSeededDatabase();
 
   const allDocs = await db.select().from(documents);
   const allInvs = await db.select().from(invoices);
@@ -43,30 +71,34 @@ export async function GET(req: NextRequest) {
   // PostgreSQL Full-Text Search rank map when query is provided
   const ftsRankByDoc = new Map<number, number>();
   if (query) {
-    try {
-      const ftsSql = `
-        SELECT dp.document_id,
-               MAX(ts_rank(to_tsvector('english', dp.extracted_text), plainto_tsquery('english', $1))) AS rank
-        FROM document_pages dp
-        WHERE to_tsvector('english', dp.extracted_text) @@ plainto_tsquery('english', $1)
-           OR dp.extracted_text ILIKE '%' || $1 || '%'
-        GROUP BY dp.document_id
-      `;
-      const ftsRes = await pool.query(ftsSql, [query]);
-      for (const row of ftsRes.rows) {
-        ftsRankByDoc.set(Number(row.document_id), Number(row.rank || 0.5) + 0.5);
-      }
-    } catch {
-      // Fallback to in-memory lexical matching if query has special syntax
+    const ftsSql = `
+      SELECT dp.document_id,
+             MAX(ts_rank(to_tsvector('english', dp.extracted_text), plainto_tsquery('english', $1))) AS rank
+      FROM document_pages dp
+      WHERE to_tsvector('english', dp.extracted_text) @@ plainto_tsquery('english', $1)
+      GROUP BY dp.document_id
+    `;
+    const ftsRes = await pool.query(ftsSql, [query]);
+    for (const row of ftsRes.rows) {
+      ftsRankByDoc.set(Number(row.document_id), Number(row.rank || 0.5) + 0.5);
     }
   }
 
   // Semantic Vector Search similarity map when mode is semantic or hybrid
   const semanticScoreByDoc = new Map<number, { score: number; snippet: string }>();
+  let compatibleEmbeddingCount = 0;
   if (query && (mode === "semantic" || mode === "hybrid")) {
     const queryVec = await computeTextEmbedding(query, "RETRIEVAL_QUERY");
+    const queryEmbeddingModel = getEmbeddingModelIdentifier();
     const allEmbeds = await db.select().from(documentEmbeddings);
     for (const emb of allEmbeds) {
+      if (
+        emb.embedding.length !== queryVec.length ||
+        emb.metadata?.embedding_model !== queryEmbeddingModel
+      ) {
+        continue;
+      }
+      compatibleEmbeddingCount += 1;
       const sim = cosineSimilarity(queryVec, emb.embedding);
       const prev = semanticScoreByDoc.get(emb.documentId);
       if (!prev || sim > prev.score) {
@@ -186,9 +218,16 @@ export async function GET(req: NextRequest) {
     query,
     mode,
     count: results.length,
-    embeddingEngine: process.env.GEMINI_API_KEY
-      ? `Gemini (${process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"})`
-      : "Deterministic Vector Feature Hashing + PostgreSQL FTS",
+    semantic_search_status:
+      mode === "keyword"
+        ? null
+        : compatibleEmbeddingCount > 0
+          ? "ready"
+          : "no_compatible_embeddings",
+    embeddingEngine:
+      getEmbeddingModelIdentifier() === "local-feature-hashing-64"
+        ? "Deterministic Vector Feature Hashing + PostgreSQL FTS"
+        : `Gemini (${getEmbeddingModelIdentifier()})`,
     items: results,
   });
 }

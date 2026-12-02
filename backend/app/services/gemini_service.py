@@ -12,12 +12,12 @@ from dataclasses import replace
 from typing import List, Dict, Any, Optional
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from backend.app.schemas.invoice import (
+from ..schemas.invoice import (
     ExtractedInvoiceSchema,
     LineItemSchema,
     GEMINI_INVOICE_RESPONSE_SCHEMA,
 )
-from backend.app.validators.financial_validator import parse_decimal
+from ..validators.financial_validator import parse_decimal
 
 
 def _normalize_evidence_text(value: str) -> str:
@@ -168,7 +168,7 @@ class GeminiExtractionService:
         for line in full_text.splitlines():
             d_m = re.search(r"description\s*:\s*([^|]+)", line, re.IGNORECASE)
             q_m = re.search(r"quantity\s*:\s*(-?\d[\d,]*\.?\d*)", line, re.IGNORECASE)
-            u_m = re.search(r"unit\s*price\s*:\s*(-?\d[\d,]*\.?\d*)", line, re.IGNORECASE)
+            u_m = re.search(r"unit[\s_-]*price\s*:\s*(-?\d[\d,]*\.?\d*)", line, re.IGNORECASE)
             a_m = re.search(r"amount\s*:\s*(-?\d[\d,]*\.?\d*)", line, re.IGNORECASE)
             if d_m and q_m and u_m and a_m:
                 line_items.append(

@@ -5,6 +5,7 @@ processed in controlled page batches with page-level progress and corrupted page
 """
 
 from typing import List, Dict, Any, Callable, Optional
+from io import BytesIO
 import re
 
 
@@ -38,15 +39,37 @@ def process_pdf_in_batches(
                     page = doc.load_page(p_idx)
                     text = page.get_text("text").strip()
                     method = "pymupdf_direct"
+                    processing_status = "completed"
+                    processing_error = None
                     if len(text) < 20:
-                        method = "google_document_ai" if use_google_doc_ai else "tesseract_ocr"
-                        text = text or f"[OCR Page {p_idx + 1} via {method}]"
+                        method = "tesseract_ocr"
+                        try:
+                            import pytesseract
+                            from PIL import Image
+
+                            pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                            with Image.open(BytesIO(pixmap.tobytes("png"))) as image:
+                                text = pytesseract.image_to_string(image).strip()
+                            if not text:
+                                processing_status = "failed"
+                                processing_error = "OCR returned no text"
+                        except pytesseract.TesseractNotFoundError as exc:
+                            text = ""
+                            processing_status = "failed"
+                            processing_error = (
+                                "Tesseract OCR is not installed or is not available on PATH"
+                            )
+                        except Exception as exc:
+                            text = ""
+                            processing_status = "failed"
+                            processing_error = f"OCR failed: {exc}"
                     pages_out.append(
                         {
                             "page_number": p_idx + 1,
                             "extracted_text": text,
                             "extraction_method": method,
-                            "processing_status": "completed",
+                            "processing_status": processing_status,
+                            "processing_error": processing_error,
                         }
                     )
                 except Exception as exc:

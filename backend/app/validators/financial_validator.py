@@ -45,6 +45,7 @@ def validate_invoice_record(
     inv_num = (invoice.get("invoice_number") or "").strip()
     inv_date = (invoice.get("invoice_date") or "").strip()
     supplier = (invoice.get("supplier_name") or "").strip()
+    customer = (invoice.get("customer_name") or "").strip()
     currency = (invoice.get("currency") or "").strip().upper()
 
     # 1. Missing supplier detection
@@ -56,6 +57,18 @@ def validate_invoice_record(
                 "field_name": "supplier_name",
                 "description": "Supplier name is missing from invoice.",
                 "expected_value": "Non-empty vendor name",
+                "actual_value": None,
+            }
+        )
+
+    if not customer:
+        issues.append(
+            {
+                "issue_type": "missing_customer",
+                "severity": "medium",
+                "field_name": "customer_name",
+                "description": "Customer / bill-to name is missing from invoice.",
+                "expected_value": "Non-empty customer name",
                 "actual_value": None,
             }
         )
@@ -131,11 +144,53 @@ def validate_invoice_record(
         )
 
     # 5. Decimal arithmetic validation
-    subtotal_dec = parse_decimal(invoice.get("subtotal"))
-    tax_dec = parse_decimal(invoice.get("tax")) or Decimal("0.00")
-    discount_dec = abs(parse_decimal(invoice.get("discount")) or Decimal("0.00"))
-    shipping_dec = parse_decimal(invoice.get("shipping")) or Decimal("0.00")
+    subtotal_raw = invoice.get("subtotal")
+    tax_raw = invoice.get("tax")
+    discount_raw = invoice.get("discount")
+    shipping_raw = invoice.get("shipping")
+    subtotal_dec = parse_decimal(subtotal_raw)
+    tax_dec = parse_decimal(tax_raw)
+    discount_dec = parse_decimal(discount_raw)
+    shipping_dec = parse_decimal(shipping_raw)
     total_dec = parse_decimal(invoice.get("total"))
+
+    for field_name, raw_value, parsed_value, severity in (
+        ("subtotal", subtotal_raw, subtotal_dec, "critical"),
+        ("tax", tax_raw, tax_dec, "high"),
+        ("discount", discount_raw, discount_dec, "high"),
+        ("shipping", shipping_raw, shipping_dec, "high"),
+    ):
+        if raw_value is not None and str(raw_value).strip() and parsed_value is None:
+            issues.append(
+                {
+                    "issue_type": "invalid_numeric_value",
+                    "severity": severity,
+                    "field_name": field_name,
+                    "description": f"{field_name.capitalize()} is not a valid decimal amount.",
+                    "expected_value": "Numeric decimal value",
+                    "actual_value": str(raw_value),
+                }
+            )
+        elif field_name in {"subtotal", "tax"} and (
+            raw_value is None or not str(raw_value).strip()
+        ):
+            issues.append(
+                {
+                    "issue_type": "missing_required_field",
+                    "severity": severity,
+                    "field_name": field_name,
+                    "description": (
+                        f"{field_name.capitalize()} is missing; enter 0 when no amount applies."
+                        if field_name == "tax"
+                        else "Invoice subtotal is missing."
+                    ),
+                    "expected_value": "Numeric decimal value",
+                    "actual_value": None,
+                }
+            )
+
+    discount_dec = abs(discount_dec or Decimal("0.00"))
+    shipping_dec = shipping_dec or Decimal("0.00")
 
     if total_dec is None:
         issues.append(
@@ -173,7 +228,7 @@ def validate_invoice_record(
         )
 
     # 6. Subtotal + Tax - Discount + Shipping vs Total
-    if subtotal_dec is not None and total_dec is not None:
+    if subtotal_dec is not None and tax_dec is not None and total_dec is not None:
         expected_total = (subtotal_dec + tax_dec - discount_dec + shipping_dec).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
@@ -196,11 +251,60 @@ def validate_invoice_record(
     line_items = invoice.get("line_items") or []
     if line_items:
         line_sum = Decimal("0.00")
+        invalid_line_item = False
         for idx, item in enumerate(line_items):
-            qty = parse_decimal(item.get("quantity")) or Decimal("1.00")
-            unit = parse_decimal(item.get("unit_price")) or Decimal("0.00")
-            amt = parse_decimal(item.get("amount")) or Decimal("0.00")
+            qty_raw = item.get("quantity")
+            unit_raw = item.get("unit_price")
+            amount_raw = item.get("amount")
             desc = str(item.get("description") or "")
+            qty = parse_decimal(qty_raw)
+            unit = parse_decimal(unit_raw)
+            amt = parse_decimal(amount_raw)
+
+            invalid_field = next(
+                (
+                    (field, value)
+                    for field, value, parsed in (
+                        ("quantity", qty_raw, qty),
+                        ("unit_price", unit_raw, unit),
+                        ("amount", amount_raw, amt),
+                    )
+                    if parsed is None
+                ),
+                None,
+            )
+            if not desc.strip() or invalid_field:
+                invalid_line_item = True
+                field_name, bad_value = invalid_field or ("description", desc)
+                issues.append(
+                    {
+                        "issue_type": "invalid_line_item",
+                        "severity": "high",
+                        "field_name": f"line_items[{idx}].{field_name}",
+                        "description": (
+                            f"Line item #{idx + 1} has a missing description or invalid numeric value."
+                        ),
+                        "expected_value": (
+                            "Description and valid quantity, unit price, and amount"
+                        ),
+                        "actual_value": str(bad_value),
+                    }
+                )
+                continue
+
+            assert qty is not None and unit is not None and amt is not None
+            if qty <= Decimal("0.00"):
+                invalid_line_item = True
+                issues.append(
+                    {
+                        "issue_type": "invalid_line_item",
+                        "severity": "high",
+                        "field_name": f"line_items[{idx}].quantity",
+                        "description": f"Line item #{idx + 1} quantity must be greater than zero.",
+                        "expected_value": "> 0",
+                        "actual_value": str(qty),
+                    }
+                )
 
             if amt < Decimal("0.00") and "discount" not in desc.lower() and "credit" not in desc.lower():
                 issues.append(
@@ -228,7 +332,11 @@ def validate_invoice_record(
                 )
             line_sum += amt
 
-        if subtotal_dec is not None and abs(line_sum - subtotal_dec) > tolerance:
+        if (
+            not invalid_line_item
+            and subtotal_dec is not None
+            and abs(line_sum - subtotal_dec) > tolerance
+        ):
             issues.append(
                 {
                     "issue_type": "line_item_sum_mismatch",
@@ -239,6 +347,17 @@ def validate_invoice_record(
                     "actual_value": str(subtotal_dec),
                 }
             )
+    else:
+        issues.append(
+            {
+                "issue_type": "missing_line_items",
+                "severity": "medium",
+                "field_name": "line_items",
+                "description": "No invoice line items were extracted.",
+                "expected_value": "At least one line item",
+                "actual_value": None,
+            }
+        )
 
     # 8. Low confidence field detection
     conf_scores = invoice.get("confidence_scores") or {}

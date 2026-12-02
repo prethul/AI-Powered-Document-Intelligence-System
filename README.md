@@ -135,3 +135,8 @@ uvicorn app.main:app --reload --port 8000 --env-file ..\.env
 python3 -m unittest discover -s backend/tests -p "test_*.py" -v
 python3 evaluation/run_evaluation.py
 ```
+
+The backend tests include OCR and spreadsheet processor coverage, extraction and
+financial-validation cases, FastAPI health/process endpoint checks, and processing
+failure scenarios. The benchmark uses the checked-in labeled dataset; its reported
+accuracy is a sample-set metric, not a production-wide accuracy guarantee.

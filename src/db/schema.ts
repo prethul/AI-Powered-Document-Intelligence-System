@@ -9,6 +9,7 @@ import {
   real,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const users = pgTable(
   "users",
@@ -73,6 +74,10 @@ export const documentPages = pgTable(
   },
   (table) => [
     index("doc_pages_doc_id_idx").on(table.documentId, table.pageNumber),
+    index("doc_pages_extracted_text_fts_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.extractedText})`
+    ),
   ]
 );
 

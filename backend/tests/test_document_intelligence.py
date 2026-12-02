@@ -23,14 +23,22 @@ import unittest
 import os
 import sys
 import json
+import sys
+from types import SimpleNamespace
 from io import BytesIO
 from unittest.mock import patch
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from PIL import Image
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from backend.app.processors.pdf_processor import process_pdf_in_batches
 from backend.app.processors.image_processor import process_image_bytes
-from backend.app.processors.excel_processor import process_excel_workbook_data
+from backend.app.processors.excel_processor import (
+    process_excel_bytes,
+    process_excel_workbook_data,
+)
 from backend.app.processors.csv_processor import process_csv_bytes
 from backend.app.services.gemini_service import GeminiExtractionService
 from backend.app.core.config import settings
@@ -40,6 +48,8 @@ from backend.app.validators.financial_validator import (
 )
 from backend.app.workers.celery_app import BackgroundJobManager
 from backend.app.models.entities import TABLE_DEFINITIONS_METADATA
+from backend.app.main import app
+from backend.app.main import run_document_pipeline
 from evaluation.run_evaluation import run_benchmark
 
 
@@ -65,13 +75,45 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         self.assertEqual(res["pages"][1]["processing_status"], "corrupted_recovered")
 
     def test_03_image_ocr_and_multipage_tiff(self):
-        tiff_bytes = (
-            b"Invoice Number: INV-2026-771\n---TIFF_PAGE_BREAK---\nLine Item Continuation"
+        tiff_output = BytesIO()
+        frames = [Image.new("RGB", (40, 30), "white") for _ in range(2)]
+        frames[0].save(
+            tiff_output,
+            format="TIFF",
+            save_all=True,
+            append_images=frames[1:],
         )
-        res = process_image_bytes(tiff_bytes, filename="multipage_scan.tiff")
+        for frame in frames:
+            frame.close()
+        with patch(
+            "backend.app.processors.image_processor.pytesseract.image_to_string",
+            side_effect=["Invoice Number: INV-2026-771", "Line Item Continuation"],
+        ):
+            res = process_image_bytes(
+                tiff_output.getvalue(),
+                filename="multipage_scan.tiff",
+            )
         self.assertEqual(res["file_type"], "TIFF")
         self.assertEqual(res["page_count"], 2)
         self.assertTrue(res["pages"][0]["preprocessing"]["orientation_corrected"])
+        self.assertEqual(res["pages"][0]["extraction_method"], "tesseract_ocr")
+
+    def test_03b_image_ocr_rejects_bad_image_and_surfaces_missing_tesseract(self):
+        with self.assertRaises(ValueError):
+            process_image_bytes(b"not an image", filename="broken.png")
+
+        image_output = BytesIO()
+        image = Image.new("RGB", (20, 20), "white")
+        image.save(image_output, format="PNG")
+        image.close()
+        import pytesseract
+
+        with patch(
+            "backend.app.processors.image_processor.pytesseract.image_to_string",
+            side_effect=pytesseract.TesseractNotFoundError(),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Tesseract OCR is not installed"):
+                process_image_bytes(image_output.getvalue(), filename="scan.png")
 
     def test_04_excel_multiple_worksheets_and_corrupted_handling(self):
         workbook = {
@@ -378,9 +420,222 @@ class TestDocumentIntelligenceSystem(unittest.TestCase):
         with patch.object(settings, "GEMINI_API_KEY", ""):
             report = run_benchmark()
         self.assertEqual(report["total_documents"], 4)
-        self.assertEqual(report["success_rate_pct"], 100.0)
-        self.assertEqual(report["field_level_accuracy_pct"], 100.0)
+        self.assertEqual(report["success_rate_pct"], 75.0)
+        self.assertEqual(report["failure_rate_pct"], 25.0)
+        self.assertEqual(report["field_level_accuracy_pct"], 75.0)
         self.assertEqual(report["validation_detection_rate_pct"], 100.0)
+        self.assertEqual(
+            report["failures"][0]["filename"],
+            "INV-2026-0118_Vanguard_BioLabs.png",
+        )
+
+    def test_13_required_fields_and_invalid_line_item_values_need_review(self):
+        complete_invoice = {
+            "invoice_number": "INV-2026-001",
+            "invoice_date": "2026-02-14",
+            "supplier_name": "Apex Cloud",
+            "customer_name": "Northwind",
+            "subtotal": "100.00",
+            "tax": "0.00",
+            "total": "100.00",
+            "currency": "USD",
+            "line_items": [
+                {
+                    "description": "Service",
+                    "quantity": "1",
+                    "unit_price": "100.00",
+                    "amount": "100.00",
+                }
+            ],
+        }
+
+        missing_cases = (
+            ("customer_name", "missing_customer"),
+            ("subtotal", "missing_required_field"),
+            ("tax", "missing_required_field"),
+            ("line_items", "missing_line_items"),
+        )
+        for field, expected_issue in missing_cases:
+            with self.subTest(field=field):
+                invoice = dict(complete_invoice)
+                invoice[field] = [] if field == "line_items" else None
+                result = validate_invoice_record(invoice)
+                self.assertIn(
+                    expected_issue,
+                    {issue["issue_type"] for issue in result["issues"]},
+                )
+                self.assertTrue(result["review_required"])
+
+        invalid_invoice = dict(complete_invoice)
+        invalid_invoice["line_items"] = [
+            {
+                "description": "Service",
+                "quantity": "not-a-number",
+                "unit_price": "100.00",
+                "amount": "0.00",
+            }
+        ]
+        result = validate_invoice_record(invalid_invoice)
+        self.assertIn(
+            "invalid_line_item",
+            {issue["issue_type"] for issue in result["issues"]},
+        )
+        self.assertTrue(result["review_required"])
+
+    def test_14_excel_bytes_processor_reads_real_workbook(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Invoices"
+        sheet.append(["Invoice Number", "Total"])
+        sheet.append(["INV-2026-0001", 125.5])
+        output = BytesIO()
+        workbook.save(output)
+        workbook.close()
+
+        result = process_excel_bytes(output.getvalue(), "invoice.xlsx")
+        self.assertEqual(result["page_count"], 1)
+        self.assertIn("INV-2026-0001", result["pages"][0]["extracted_text"])
+        self.assertIn("125.5", result["pages"][0]["extracted_text"])
+
+    def test_14b_excel_pipeline_extracts_structured_line_items(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Invoice"
+        sheet.append(["Description", "Quantity", "Unit Price", "Amount"])
+        sheet.append(["Cloud service", 2, 50, 100])
+        output = BytesIO()
+        workbook.save(output)
+        workbook.close()
+
+        with patch.object(settings, "GEMINI_API_KEY", ""):
+            result = run_document_pipeline(output.getvalue(), "invoice.xlsx")
+        self.assertEqual(result["page_count"], 1)
+        self.assertEqual(len(result["invoice"]["line_items"]), 1)
+        self.assertEqual(result["invoice"]["line_items"][0]["amount"], "100.00")
+
+    def test_14c_scanned_pdf_runs_tesseract_ocr(self):
+        image_output = BytesIO()
+        image = Image.new("RGB", (40, 30), "white")
+        image.save(image_output, format="PNG")
+        image.close()
+
+        class FakePage:
+            def get_text(self, _format):
+                return ""
+
+            def get_pixmap(self, **_kwargs):
+                return SimpleNamespace(tobytes=lambda _format: image_output.getvalue())
+
+        class FakeDocument:
+            def __len__(self):
+                return 1
+
+            def load_page(self, _page_number):
+                return FakePage()
+
+            def close(self):
+                pass
+
+        fake_fitz = SimpleNamespace(
+            open=lambda **_kwargs: FakeDocument(),
+            Matrix=lambda *_args: object(),
+        )
+        with patch.dict(sys.modules, {"fitz": fake_fitz}), patch(
+            "pytesseract.image_to_string",
+            return_value="Scanned invoice text",
+        ) as ocr:
+            result = process_pdf_in_batches(b"%PDF synthetic", filename="scan.pdf")
+        self.assertEqual(result["pages"][0]["extracted_text"], "Scanned invoice text")
+        self.assertEqual(result["pages"][0]["extraction_method"], "tesseract_ocr")
+        ocr.assert_called_once()
+
+    def test_14d_extraction_parses_normalized_csv_line_items(self):
+        service = GeminiExtractionService()
+        result = service.extract_structured_invoice(
+            [
+                {
+                    "page_number": 1,
+                    "extracted_text": (
+                        "Description: Cloud service | Quantity: 2 | "
+                        "Unit_Price: 50.00 | Amount: 100.00"
+                    ),
+                }
+            ]
+        )
+        self.assertEqual(len(result.line_items), 1)
+        self.assertEqual(result.line_items[0].unit_price, "50.00")
+
+    def test_15_health_and_document_processing_api_endpoints(self):
+        client = TestClient(app)
+        health = client.get("/api/v1/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json()["status"], "healthy")
+
+        with patch(
+            "backend.app.main.run_document_pipeline",
+            return_value={"invoice": {"invoice_number": "INV-2026-0001"}},
+        ) as pipeline:
+            response = client.post(
+                "/api/v1/documents/process",
+                files={"file": ("invoice.pdf", b"%PDF test", "application/pdf")},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["invoice"]["invoice_number"],
+            "INV-2026-0001",
+        )
+        pipeline.assert_called_once()
+
+        unsupported = client.post(
+            "/api/v1/documents/process",
+            files={"file": ("invoice.docx", b"content", "application/octet-stream")},
+        )
+        self.assertEqual(unsupported.status_code, 415)
+        empty = client.post(
+            "/api/v1/documents/process",
+            files={"file": ("invoice.pdf", b"", "application/pdf")},
+        )
+        self.assertEqual(empty.status_code, 400)
+
+    def test_16_evaluation_counts_failed_documents_as_accuracy_misses(self):
+        ground_truth = {
+            "invoice_number": "INV-2026-0001",
+            "invoice_date": "2026-02-14",
+            "supplier_name": "Apex Cloud",
+            "customer_name": "Northwind",
+            "subtotal": "100.00",
+            "tax": "0.00",
+            "total": "100.00",
+            "currency": "USD",
+            "expected_validation_issues": 0,
+        }
+        dataset = [
+            {
+                "filename": "success.pdf",
+                "raw_text": "invoice",
+                "ground_truth": ground_truth,
+            },
+            {
+                "filename": "failure.pdf",
+                "raw_text": "invoice",
+                "ground_truth": ground_truth,
+            },
+        ]
+
+        def fake_pipeline(_content, filename, existing_invoices):
+            if filename == "failure.pdf":
+                raise RuntimeError("simulated processing failure")
+            return {
+                "invoice": ground_truth,
+                "validation": {"issues": []},
+            }
+
+        report = run_benchmark(dataset=dataset, pipeline=fake_pipeline)
+        self.assertEqual(report["success_rate_pct"], 50.0)
+        self.assertEqual(report["failure_rate_pct"], 50.0)
+        self.assertEqual(report["field_level_accuracy_pct"], 50.0)
+        self.assertEqual(report["invoice_level_accuracy_pct"], 50.0)
+        self.assertEqual(report["failures"][0]["filename"], "failure.pdf")
 
 
 if __name__ == "__main__":

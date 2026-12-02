@@ -277,39 +277,92 @@ export function processPdfBuffer(
 /**
  * Image (JPG, JPEG, PNG, TIFF) OCR Processor
  */
-export function processImageBuffer(
+function imageMimeType(filename: string): string {
+  const ext = filename.split(".").pop()?.toLowerCase();
+  return ext === "jpg" || ext === "jpeg" ? "image/jpeg" :
+    ext === "tiff" ? "image/tiff" : "image/png";
+}
+
+/**
+ * Extract only human-readable XMP/metadata from an image. Never decode the
+ * complete binary buffer as text: doing that leaks PNG/JPEG chunk bytes into
+ * invoice extraction (e.g. `PNG`, `IHDR`, `IDAT`).
+ */
+function extractSafeImageMetadata(buffer: Buffer): string {
+  const latin1 = buffer.toString("latin1");
+  const xmpMatches = latin1.match(/<\?xpacket[\s\S]*?<\/x:xmpmeta>/gi) || [];
+  return xmpMatches
+    .join("\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[^\x20-\x7e\n\r]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function geminiImageOcr(buffer: Buffer, filename: string): Promise<string> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey || /\.tiff?$/i.test(filename)) return "";
+
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [
+              { text: "Read this document image. Transcribe all visible invoice text exactly, preserving labels, values, line items, and line breaks. Do not describe the image and do not invent missing text." },
+              { inline_data: { mime_type: imageMimeType(filename), data: buffer.toString("base64") } },
+            ],
+          }],
+          generationConfig: { temperature: 0 },
+        }),
+      }
+    );
+    if (!response.ok) return "";
+    const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    return data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("\n").trim() || "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function processImageBuffer(
   buffer: Buffer,
   filename: string
-): {
+): Promise<{
   pages: ExtractedPageResult[];
   isScanned: boolean;
   ocrEngine: string;
-} {
+}> {
   const hasGoogleDocAI = Boolean(
     process.env.GOOGLE_DOCUMENT_AI_PROCESSOR_ID &&
       process.env.GOOGLE_CLOUD_PROJECT
   );
   const ocrEngine = hasGoogleDocAI ? "google_document_ai" : "tesseract_ocr";
 
-  // Check if readable metadata / text comment is embedded in image or test fixture
-  const asciiContent = buffer
-    .toString("utf8")
-    .replace(/[^\x20-\x7E\n\r]/g, " ")
-    .replace(/\s{3,}/g, "\n")
-    .trim();
+  const ocrText = await geminiImageOcr(buffer, filename);
+  const metadataText = extractSafeImageMetadata(buffer);
+  const extractedText = ocrText || metadataText;
 
   return {
     pages: [
       {
         pageNumber: 1,
         sheetName: null,
-        extractedText:
-          asciiContent.length > 25
-            ? asciiContent
-            : `[Image OCR Frame: ${filename} (${buffer.length} bytes) | Orientation Corrected | Contrast Normalized | Engine: ${ocrEngine}]`,
+        extractedText: extractedText ||
+          `[Image OCR unavailable: ${filename}. Configure GEMINI_API_KEY or the Python OCR service to extract text.]`,
         extractionMethod: hasGoogleDocAI ? "google_document_ai" : "tesseract_ocr",
-        processingStatus: "completed",
-        confidenceScore: 0.84,
+        processingStatus: extractedText ? "completed" : "failed",
+        confidenceScore: extractedText ? 0.84 : 0.2,
       },
     ],
     isScanned: true,
@@ -703,6 +756,12 @@ function getGeminiApiKey(): string {
   return apiKey.startsWith("your_") ? "" : apiKey;
 }
 
+export function getEmbeddingModelIdentifier(): string {
+  return getGeminiApiKey()
+    ? process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001"
+    : "local-feature-hashing-64";
+}
+
 /**
  * Uses Gemini JSON responses when configured; otherwise uses the deterministic parser.
  */
@@ -1001,7 +1060,7 @@ export async function computeTextEmbedding(
   taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY" = "RETRIEVAL_DOCUMENT"
 ): Promise<number[]> {
   const apiKey = getGeminiApiKey();
-  const model = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
+  const model = getEmbeddingModelIdentifier();
 
   if (apiKey) {
     const controller = new AbortController();
@@ -1124,7 +1183,7 @@ export async function processUploadedDocumentBuffer(
     pages = processCsvBuffer(buffer);
     ocrEngine = "csv_parser";
   } else if (["JPG", "JPEG", "PNG", "TIFF"].includes(fileType)) {
-    const imgRes = processImageBuffer(buffer, filename);
+    const imgRes = await processImageBuffer(buffer, filename);
     pages = imgRes.pages;
     isScanned = imgRes.isScanned;
     ocrEngine = imgRes.ocrEngine;

@@ -6,6 +6,7 @@ row/column normalization, empty cell handling, and corrupted file handling.
 
 from typing import Dict, Any, List
 import json
+from io import BytesIO
 
 
 def process_excel_workbook_data(
@@ -57,3 +58,39 @@ def process_excel_workbook_data(
         "page_count": len(pages),
         "pages": pages,
     }
+
+
+def process_excel_bytes(
+    raw_bytes: bytes,
+    filename: str = "financial_report.xlsx",
+) -> Dict[str, Any]:
+    try:
+        from openpyxl import load_workbook
+
+        workbook = load_workbook(
+            BytesIO(raw_bytes),
+            read_only=True,
+            data_only=True,
+        )
+        sheets: Dict[str, List[Dict[str, Any]]] = {}
+        for worksheet in workbook.worksheets:
+            rows = worksheet.iter_rows(values_only=True)
+            headers = next(rows, ())
+            normalized_headers = [
+                str(value).strip() if value is not None else f"column_{idx + 1}"
+                for idx, value in enumerate(headers)
+            ]
+            sheet_rows: List[Dict[str, Any]] = []
+            for row in rows:
+                sheet_rows.append(
+                    {
+                        header: value
+                        for header, value in zip(normalized_headers, row)
+                        if value is not None
+                    }
+                )
+            sheets[worksheet.title] = sheet_rows
+        workbook.close()
+        return process_excel_workbook_data(sheets, filename)
+    except Exception:
+        return process_excel_workbook_data({}, filename)
