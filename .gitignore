@@ -45,3 +45,10 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.log
+.env
+.env.*
+!.env.example
+
+backend/.env
+backend/.env.*
+!backend/.env.example

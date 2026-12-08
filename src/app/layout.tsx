@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI-Powered-Document-Intelligence-System",
+  title: "FinSight | Document Intelligence",
   description:
     "AI-Powered Document Intelligence System with OCR, Gemini structured extraction, ExactDecimal Financial Validation, Cross-Document Verification, and Hybrid Vector Search.",
 };
