@@ -546,7 +546,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
           </form>
 
           {/* Right: Quick Upload + Dark Mode + Notifications + User Profile */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <button
               onClick={() => setActiveNav("upload")}
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition"
@@ -717,7 +717,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
               {/* Top Welcome & Dataset Controls */}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
                     Financial Document Intelligence Overview
                   </h1>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -850,7 +850,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                   {/* Charts Row: Document Processing by Format + Validation & Status Breakdown */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Document Processing Chart */}
-                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-4">
+                    <div className="surface-card lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -911,7 +911,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                     </div>
 
                     {/* Success & Failure / Exception Breakdown Chart */}
-                    <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-4">
+                    <div className="surface-card lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-4">
                       <div>
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                           Pipeline Disposition & Exception Breakdown
@@ -966,7 +966,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                   {/* Bottom Row: Recent Uploads + Recent Processing Activity + Latest Validation Issues */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Recent Uploads */}
-                    <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-3">
+                    <div className="surface-card lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold">Recent Uploads</h3>
                         <button
@@ -1009,7 +1009,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                     </div>
 
                     {/* Recent Processing Activity */}
-                    <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-3">
+                    <div className="surface-card lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold">
                           Processing Activity
@@ -1046,7 +1046,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                     </div>
 
                     {/* Latest Validation Issues */}
-                    <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-3">
+                    <div className="surface-card lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold">
                           Latest Validation Issues
@@ -1123,7 +1123,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                       setDocPage(1);
                     }}
                     placeholder="Filter by document name, invoice #, supplier..."
-                    className="w-64 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    className="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
                   />
                   <select
                     value={docFormatFilter}
@@ -1358,7 +1358,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                   }
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-indigo-300 dark:border-indigo-800/80 hover:border-indigo-500 bg-white dark:bg-slate-900 rounded-2xl p-10 text-center cursor-pointer transition space-y-3"
+                className="border-2 border-dashed border-indigo-300 dark:border-indigo-800/80 hover:border-indigo-500 bg-white dark:bg-slate-900 rounded-2xl p-6 sm:p-10 text-center cursor-pointer transition space-y-3 shadow-sm hover:shadow-md"
               >
                 <input
                   ref={fileInputRef}
@@ -1376,7 +1376,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                 <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
                   Drag & drop invoice files here, or click to browse
                 </div>
-                <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                <div className="flex flex-wrap justify-center gap-1.5 pt-1 max-w-md mx-auto">
                   {ALLOWED_EXTENSIONS.map((ext) => (
                     <span
                       key={ext}
@@ -1395,7 +1395,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                 </div>
               )}
               {uploadSuccess && (
-                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <span>{uploadSuccess}</span>
                   <button
                     onClick={() => setActiveNav("documents")}
