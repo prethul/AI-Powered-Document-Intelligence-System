@@ -409,7 +409,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
           SIDEBAR NAVIGATION
          ================================================================= */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white/90 backdrop-blur-xl dark:bg-[#111827] border-r border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform lg:translate-x-0 lg:static ${
+        className={`fixed inset-y-0 left-0 z-40 w-[min(18rem,calc(100vw-2rem))] bg-white/95 backdrop-blur-xl dark:bg-[#111827]/95 border-r border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform lg:translate-x-0 lg:static ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -496,12 +496,20 @@ export default function EnterpriseDocumentIntelligenceApp() {
         </div>
       </aside>
 
+      {sidebarOpen && (
+        <button
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-slate-950/35 backdrop-blur-[2px] lg:hidden"
+        />
+      )}
+
       {/* =================================================================
           MAIN CONTENT AREA
          ================================================================= */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* TOP NAVIGATION BAR */}
-        <header className="h-16 bg-white/80 dark:bg-[#111827]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 px-6 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-[0_1px_12px_rgba(15,23,42,0.03)]">
+        <header className="min-h-16 bg-white/80 dark:bg-[#111827]/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-[0_1px_12px_rgba(15,23,42,0.03)]">
           {/* Left: Mobile Menu + Breadcrumbs */}
           <div className="flex items-center gap-3">
             <button
@@ -525,7 +533,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
               e.preventDefault();
               setActiveNav("search");
             }}
-            className="flex-1 max-w-md relative"
+            className="order-3 sm:order-none w-full sm:w-auto flex-1 max-w-md relative"
           >
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -700,7 +708,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
         {/* =================================================================
             PAGE BODY ROUTER
            ================================================================= */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto space-y-6">
+        <main className="flex-1 p-3 sm:p-6 max-w-[1600px] w-full mx-auto space-y-4 sm:space-y-6">
           {/* ---------------------------------------------------------------
               VIEW 1: DASHBOARD
              --------------------------------------------------------------- */}
@@ -782,8 +790,8 @@ export default function EnterpriseDocumentIntelligenceApp() {
               ) : (
                 <>
                   {/* 7 Real Database-Driven KPI Cards */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-4">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Total Documents
                       </div>
@@ -791,7 +799,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                         {summary?.metrics.totalDocuments ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Successfully Processed
                       </div>
@@ -799,13 +807,13 @@ export default function EnterpriseDocumentIntelligenceApp() {
                         {summary?.metrics.successfullyProcessed ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">Processing</div>
                       <div className="text-2xl font-bold font-mono text-indigo-600 mt-1">
                         {summary?.metrics.processing ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Failed Documents
                       </div>
@@ -813,7 +821,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                         {summary?.metrics.failedDocuments ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Total Invoices
                       </div>
@@ -821,7 +829,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                         {summary?.metrics.totalInvoices ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Validation Issues
                       </div>
@@ -829,7 +837,7 @@ export default function EnterpriseDocumentIntelligenceApp() {
                         {summary?.metrics.validationIssues ?? 0}
                       </div>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <div className="surface-card bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                       <div className="text-xs text-slate-500">
                         Duplicate Docs
                       </div>
